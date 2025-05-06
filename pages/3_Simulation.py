@@ -82,17 +82,17 @@ if run_simulation:
                 sim_days=sim_days, 
                 random_seed=random_seed
             )
+            # Store results in session state only if simulation succeeds
+            st.session_state.simulation_results = simulation_results
+            st.success("Simulation completed successfully!")
         except Exception as e:
             st.error(f"Simulation failed: {str(e)}")
             # Try to provide a more detailed error message for easier debugging
             import traceback
             st.code(traceback.format_exc(), language="python")
-            return
+            st.warning("Please fix the errors and try again.")
         
-        # Store results in session state
-        st.session_state.simulation_results = simulation_results
-        
-        st.success("Simulation completed successfully!")
+
 
 # Display simulation results if available
 if 'simulation_results' in st.session_state and st.session_state.simulation_results:
