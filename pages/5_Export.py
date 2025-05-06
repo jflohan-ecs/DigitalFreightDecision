@@ -216,12 +216,24 @@ with tab3:
     
     asset_calc = st.session_state.asset_calculations
     
-    # Yard requirements
+    # Yard requirements - check if they exist first
     col1, col2 = st.columns(2)
+    
+    # Check for yard requirements data availability
+    has_yard_data = 'yard_requirements' in asset_calc and 'total_space_required_with_margin_sqm' in asset_calc.get('yard_requirements', {})
+    has_peak_storage = 'peak_storage_units' in asset_calc
+    
     with col1:
-        st.metric("Total Area Required", f"{asset_calc['yard_requirements']['total_space_required_with_margin_sqm']:,.0f} sqm")
+        if has_yard_data:
+            st.metric("Total Area Required", f"{asset_calc['yard_requirements']['total_space_required_with_margin_sqm']:,.0f} sqm")
+        else:
+            st.warning("Total area data not available")
+    
     with col2:
-        st.metric("Peak Storage", f"{asset_calc['peak_storage_units']:,} units")
+        if has_peak_storage:
+            st.metric("Peak Storage", f"{asset_calc['peak_storage_units']:,} units")
+        else:
+            st.warning("Peak storage data not available")
     
     # CapEx chart - only display if available
     st.markdown("### CapEx Breakdown")
@@ -233,16 +245,29 @@ with tab3:
     # Equipment summary
     st.markdown("### Key Equipment Requirements")
     
-    equipment_data = []
-    for category in ["handling_equipment", "inspection_equipment"]:
-        for item in asset_calc['equipment_requirements'][category]:
-            equipment_data.append({
-                "Equipment": item["equipment_type"],
-                "Quantity": item["quantity"],
-                "Total Cost": f"${item['total_cost']:,}"
-            })
+    # Check if equipment requirements exist
+    has_equipment = 'equipment_requirements' in asset_calc and isinstance(asset_calc.get('equipment_requirements', {}), dict)
     
-    st.table(pd.DataFrame(equipment_data))
+    if has_equipment:
+        equipment_data = []
+        try:
+            for category in ["handling_equipment", "inspection_equipment"]:
+                if category in asset_calc['equipment_requirements']:
+                    for item in asset_calc['equipment_requirements'][category]:
+                        equipment_data.append({
+                            "Equipment": item.get("equipment_type", "Unknown"),
+                            "Quantity": item.get("quantity", 0),
+                            "Total Cost": f"${item.get('total_cost', 0):,}"
+                        })
+            
+            if equipment_data:
+                st.table(pd.DataFrame(equipment_data))
+            else:
+                st.warning("No equipment data available")
+        except Exception as e:
+            st.error(f"Error processing equipment data: {str(e)}")
+    else:
+        st.warning("Equipment requirements data not available. Please complete the Asset Calculator step first.")
 
 with tab4:
     st.markdown("### Report Summary")
@@ -261,7 +286,11 @@ with tab4:
     - **Dwell Time**: {st.session_state.freight_data['operational_assumptions']['dwell_time_days']} days
     
     #### Key Findings:
+    """
     
+    # Add land requirement if available
+    if 'yard_requirements' in asset_calc and 'total_space_required_with_margin_sqm' in asset_calc.get('yard_requirements', {}):
+        terminal_analysis += f"""
     - **Land Requirement**: {asset_calc['yard_requirements']['total_space_required_with_margin_sqm']:,.0f} sqm
     """
     
@@ -300,12 +329,13 @@ with tab4:
         top_bottleneck = sim_results['bottlenecks'][0]
         recommendations.append(f"🔍 **Key Bottleneck**: '{top_bottleneck['node_name']}' is causing significant delays.")
     
-    # Land recommendations
-    available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
-    required_land = asset_calc['yard_requirements']['total_space_required_with_margin_sqm']
-    
-    if required_land > available_land:
-        recommendations.append(f"⚠️ **Land Constraint**: Required space ({required_land:,.0f} sqm) exceeds available land ({available_land:,} sqm).")
+    # Land recommendations - only add if we have the yard requirements
+    if 'yard_requirements' in asset_calc and 'total_space_required_with_margin_sqm' in asset_calc.get('yard_requirements', {}):
+        available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
+        required_land = asset_calc['yard_requirements']['total_space_required_with_margin_sqm']
+        
+        if required_land > available_land:
+            recommendations.append(f"⚠️ **Land Constraint**: Required space ({required_land:,.0f} sqm) exceeds available land ({available_land:,} sqm).")
     
     # Display recommendations
     for rec in recommendations:
