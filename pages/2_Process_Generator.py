@@ -54,7 +54,13 @@ with col1:
     plt.figure(figsize=(12, 6))
     
     # Use a hierarchical layout
-    pos = nx.nx_pydot.graphviz_layout(G, prog="dot", root="vessel_arrival")
+    try:
+        # Try to use graphviz_layout with pydot
+        pos = nx.nx_pydot.graphviz_layout(G, prog="dot", root="vessel_arrival")
+    except (ImportError, Exception) as e:
+        # Fallback to a different layout if graphviz isn't available
+        st.warning(f"Graphviz layout not available: {str(e)}. Using spring layout instead.")
+        pos = nx.spring_layout(G)
     
     # Draw nodes with different colors based on type
     node_colors = []
