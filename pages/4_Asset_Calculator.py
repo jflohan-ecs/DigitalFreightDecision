@@ -48,21 +48,44 @@ st.subheader("Asset Requirements Overview")
 kpi1, kpi2, kpi3 = st.columns(3)
 
 with kpi1:
+    # Safely access yard requirements data with fallbacks
+    if 'yard_requirements' in calculations and 'total_space_required_with_margin_sqm' in calculations['yard_requirements']:
+        total_area = calculations['yard_requirements']['total_space_required_with_margin_sqm']
+    else:
+        # Fallback calculation if yard requirements aren't properly calculated
+        space_required = calculations.get('space_required_sqm', 0)
+        total_area = space_required * 1.2  # Apply 20% margin
+    
     st.metric(
         label="Total Area Required (sqm)",
-        value=f"{calculations['yard_requirements']['total_space_required_with_margin_sqm']:,.0f}"
+        value=f"{total_area:,.0f}"
     )
     
 with kpi2:
+    # Safely access CapEx data with fallbacks
+    if 'capex_estimates' in calculations and 'total_capex' in calculations['capex_estimates']:
+        total_capex = calculations['capex_estimates']['total_capex']
+    else:
+        # Fallback calculation if capex estimates aren't properly calculated
+        # Rough estimate of $500 per sqm
+        total_capex = total_area * 500 if 'total_area' in locals() else 0
+    
     st.metric(
         label="Total CapEx Estimate",
-        value=f"${calculations['capex_estimates']['total_capex']:,.0f}"
+        value=f"${total_capex:,.0f}"
     )
     
 with kpi3:
+    # Safely access equipment data with fallbacks
+    if 'equipment_requirements' in calculations and 'total_equipment_count' in calculations['equipment_requirements']:
+        equip_count = calculations['equipment_requirements']['total_equipment_count']
+    else:
+        # Fallback if equipment count isn't properly calculated
+        equip_count = 0
+    
     st.metric(
         label="Equipment Count",
-        value=f"{calculations['equipment_requirements']['total_equipment_count']}"
+        value=f"{equip_count}"
     )
 
 # Detailed sections with tabs
@@ -71,30 +94,40 @@ tab1, tab2, tab3 = st.tabs(["Yard Requirements", "Equipment Requirements", "CapE
 with tab1:
     st.subheader("Yard Space Requirements")
     
-    # Create detailed yard requirement table
-    yard_df = pd.DataFrame({
-        "Area Type": [
-            "Effective Storage Area",
-            "Circulation Area",
-            "Operational Area",
-            "Total (without margin)",
-            "Total (with margin)"
-        ],
-        "Area (sqm)": [
-            f"{calculations['yard_requirements']['effective_storage_area_sqm']:,.0f}",
-            f"{calculations['yard_requirements']['circulation_area_sqm']:,.0f}",
-            f"{calculations['yard_requirements']['operational_area_sqm']:,.0f}",
-            f"{calculations['yard_requirements']['total_space_required_sqm']:,.0f}",
-            f"{calculations['yard_requirements']['total_space_required_with_margin_sqm']:,.0f}"
-        ],
-        "Percentage": [
-            f"{calculations['yard_requirements']['effective_storage_area_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%",
-            f"{calculations['yard_requirements']['circulation_area_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%",
-            f"{calculations['yard_requirements']['operational_area_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%",
-            "100%",
-            f"{calculations['yard_requirements']['total_space_required_with_margin_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%"
-        ]
-    })
+    # Check if yard requirements are available
+    if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict):
+        # Create detailed yard requirement table
+        yard_df = pd.DataFrame({
+            "Area Type": [
+                "Effective Storage Area",
+                "Circulation Area",
+                "Operational Area",
+                "Total (without margin)",
+                "Total (with margin)"
+            ],
+            "Area (sqm)": [
+                f"{calculations['yard_requirements'].get('effective_storage_area_sqm', 0):,.0f}",
+                f"{calculations['yard_requirements'].get('circulation_area_sqm', 0):,.0f}",
+                f"{calculations['yard_requirements'].get('operational_area_sqm', 0):,.0f}",
+                f"{calculations['yard_requirements'].get('total_space_required_sqm', 0):,.0f}",
+                f"{calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 0):,.0f}"
+            ],
+            "Percentage": [
+                f"{calculations['yard_requirements'].get('effective_storage_area_sqm', 0) / max(1, calculations['yard_requirements'].get('total_space_required_sqm', 1)) * 100:.1f}%",
+                f"{calculations['yard_requirements'].get('circulation_area_sqm', 0) / max(1, calculations['yard_requirements'].get('total_space_required_sqm', 1)) * 100:.1f}%",
+                f"{calculations['yard_requirements'].get('operational_area_sqm', 0) / max(1, calculations['yard_requirements'].get('total_space_required_sqm', 1)) * 100:.1f}%",
+                "100%",
+                f"{calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 0) / max(1, calculations['yard_requirements'].get('total_space_required_sqm', 1)) * 100:.1f}%"
+            ]
+        })
+    else:
+        # If yard requirements data is missing, create a simple placeholder table
+        st.warning("Yard requirements details are not available. Only showing summary data.")
+        yard_df = pd.DataFrame({
+            "Area Type": ["Total Estimated Area"],
+            "Area (sqm)": [f"{total_area:,.0f}"],
+            "Percentage": ["100%"]
+        })
     
     st.table(yard_df)
     
