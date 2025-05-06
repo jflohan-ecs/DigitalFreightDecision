@@ -114,19 +114,29 @@ def run_parameterized_simulation(freight_data, params):
         params (dict): Parameters to modify in the freight data
         
     Returns:
-        dict: Simulation results
+        dict: Simulation results or error information
     """
+    # Validate freight data has process_flow
+    if 'process_flow' not in freight_data or not isinstance(freight_data.get('process_flow'), dict):
+        st.error("Process flow data is missing. Please complete the Process Generator step first.")
+        return {"error": "Missing process flow data"}
+    
+    # Validate process_flow has parameters
+    if 'parameters' not in freight_data['process_flow'] or not isinstance(freight_data['process_flow'].get('parameters'), dict):
+        st.error("Process flow parameters are missing. Please check the process flow generation.")
+        return {"error": "Missing process parameters"}
+        
     # Create a deep copy of the freight data to avoid modifying the original
     modified_data = copy.deepcopy(freight_data)
     
-    # Apply parameter changes
-    if "discharge_rate" in params:
+    # Apply parameter changes safely
+    if "discharge_rate" in params and "parameters" in modified_data["process_flow"]:
         modified_data["process_flow"]["parameters"]["discharge_rate"] = params["discharge_rate"]
     
-    if "qa_percentage" in params:
+    if "qa_percentage" in params and "parameters" in modified_data["process_flow"]:
         modified_data["process_flow"]["parameters"]["qa_percentage"] = params["qa_percentage"]
     
-    if "yard_transfer_rate" in params:
+    if "yard_transfer_rate" in params and "parameters" in modified_data["process_flow"]:
         modified_data["process_flow"]["parameters"]["yard_transfer_rate"] = params["yard_transfer_rate"]
     
     if "dwell_time_days" in params:
@@ -219,16 +229,26 @@ with tab1:
         with st.spinner("Running simulation with specified parameters..."):
             results = run_parameterized_simulation(st.session_state.freight_data, test_params)
             
+            # Check if we got an error response
+            if "error" in results:
+                st.error(f"Simulation failed: {results['error']}")
+                st.info("Please complete the previous steps in the workflow before using Auto-Solve.")
+                st.stop()  # Stop execution here
+            
             with col2:
-                # Highlight key metrics
+                # Highlight key metrics - safely access with defaults
+                if "performance" not in results:
+                    st.error("No performance metrics available in simulation results")
+                    st.stop()
+                
                 perf = results["performance"]
                 
-                # Calculate metrics
-                annual_through = perf["annual_throughput"]
-                target_pct = perf["throughput_pct"]
-                max_util = perf["max_resource_util"] * 100  # Convert to percentage
-                bottleneck = perf["bottleneck_resource"]
-                land_usage = perf["land_usage_pct"]
+                # Calculate metrics with defaults
+                annual_through = perf.get("annual_throughput", 0)
+                target_pct = perf.get("throughput_pct", 0)
+                max_util = perf.get("max_resource_util", 0) * 100  # Convert to percentage
+                bottleneck = perf.get("bottleneck_resource", "None")
+                land_usage = perf.get("land_usage_pct", 0)
                 
                 # Display metrics
                 st.metric("Annual Throughput", f"{annual_through:,.0f} units", 
@@ -366,12 +386,24 @@ with tab2:
                 
                 # Run simulation
                 results = run_parameterized_simulation(st.session_state.freight_data, params)
+                
+                # Check if simulation returned an error
+                if "error" in results:
+                    st.error(f"Auto-Solve failed: {results['error']}")
+                    st.info("Please complete the previous steps in the workflow before using Auto-Solve.")
+                    st.stop()  # Stop execution here
+                
+                # Check if results has performance data
+                if "performance" not in results:
+                    st.warning(f"Simulation #{i+1} did not return performance metrics. Skipping...")
+                    continue
+                
                 perf = results["performance"]
                 
-                # Calculate score based on optimization goal
-                throughput_ratio = perf["annual_throughput"] / target_throughput if target_throughput > 0 else 0
-                resource_headroom = 1 - (perf["max_resource_util"] / (max_utilization / 100))
-                land_headroom = 1 - (perf["land_usage_pct"] / 100)
+                # Calculate score based on optimization goal (with safe accesses)
+                throughput_ratio = perf.get("annual_throughput", 0) / target_throughput if target_throughput > 0 else 0
+                resource_headroom = 1 - (perf.get("max_resource_util", 0) / (max_utilization / 100))
+                land_headroom = 1 - (perf.get("land_usage_pct", 0) / 100)
                 
                 if optimization_goal == "Balanced (throughput and efficiency)":
                     score = throughput_ratio * 0.5 + resource_headroom * 0.25 + land_headroom * 0.25
@@ -448,16 +480,34 @@ with tab2:
                 
                 # Option to apply these parameters to the main simulation
                 if st.button("Apply These Parameters to Main Simulation"):
-                    # Update the session state with the recommended parameters
-                    modified_data = copy.deepcopy(st.session_state.freight_data)
-                    
-                    modified_data["process_flow"]["parameters"]["discharge_rate"] = best_params["discharge_rate"]
-                    modified_data["process_flow"]["parameters"]["qa_percentage"] = best_params["qa_percentage"]
-                    modified_data["process_flow"]["parameters"]["yard_transfer_rate"] = best_params["yard_transfer_rate"]
-                    modified_data["operational_assumptions"]["dwell_time_days"] = best_params["dwell_time_days"]
-                    modified_data["process_flow"]["parameters"]["discharge_capacity"] = best_params["parallel_resources"]
-                    modified_data["process_flow"]["parameters"]["yard_transfer_capacity"] = best_params["parallel_resources"]
-                    modified_data["process_flow"]["parameters"]["qa_capacity"] = best_params["parallel_resources"]
+                    try:
+                        # Validate freight data has process_flow
+                        if 'process_flow' not in st.session_state.freight_data or not isinstance(st.session_state.freight_data.get('process_flow'), dict):
+                            st.error("Process flow data is missing. Please complete the Process Generator step first.")
+                            st.stop()
+                        
+                        # Validate process_flow has parameters
+                        if 'parameters' not in st.session_state.freight_data['process_flow'] or not isinstance(st.session_state.freight_data['process_flow'].get('parameters'), dict):
+                            st.error("Process flow parameters are missing. Please check the process flow generation.")
+                            st.stop()
+                            
+                        # Update the session state with the recommended parameters
+                        modified_data = copy.deepcopy(st.session_state.freight_data)
+                        
+                        # Safely update parameters
+                        if "parameters" in modified_data["process_flow"]:
+                            modified_data["process_flow"]["parameters"]["discharge_rate"] = best_params["discharge_rate"]
+                            modified_data["process_flow"]["parameters"]["qa_percentage"] = best_params["qa_percentage"]
+                            modified_data["process_flow"]["parameters"]["yard_transfer_rate"] = best_params["yard_transfer_rate"]
+                            modified_data["process_flow"]["parameters"]["discharge_capacity"] = best_params["parallel_resources"]
+                            modified_data["process_flow"]["parameters"]["yard_transfer_capacity"] = best_params["parallel_resources"]
+                            modified_data["process_flow"]["parameters"]["qa_capacity"] = best_params["parallel_resources"]
+                        
+                        if "operational_assumptions" in modified_data:
+                            modified_data["operational_assumptions"]["dwell_time_days"] = best_params["dwell_time_days"]
+                    except Exception as e:
+                        st.error(f"Error while applying parameters: {str(e)}")
+                        st.stop()
                     
                     # Update the session state
                     st.session_state.freight_data = modified_data
@@ -565,17 +615,38 @@ with tab3:
     # Run simulation with current parameters
     if st.button("Compare Current vs. Optimized"):
         with st.spinner("Running comparison simulations..."):
-            # Current parameters
-            current_params = {
-                "discharge_rate": st.session_state.freight_data["process_flow"]["parameters"].get("discharge_rate", 50),
-                "qa_percentage": st.session_state.freight_data["process_flow"]["parameters"].get("qa_percentage", 1.0),
-                "yard_transfer_rate": st.session_state.freight_data["process_flow"]["parameters"].get("yard_transfer_rate", 50),
-                "dwell_time_days": st.session_state.freight_data["operational_assumptions"].get("dwell_time_days", 30),
-                "parallel_resources": st.session_state.freight_data["process_flow"]["parameters"].get("discharge_capacity", 1)
-            }
-            
-            # Run simulation with current parameters
-            current_results = run_parameterized_simulation(st.session_state.freight_data, current_params)
+            try:
+                # Validate freight data has process_flow
+                if 'process_flow' not in st.session_state.freight_data or not isinstance(st.session_state.freight_data.get('process_flow'), dict):
+                    st.error("Process flow data is missing. Please complete the Process Generator step first.")
+                    st.stop()
+                
+                # Validate process_flow has parameters
+                if 'parameters' not in st.session_state.freight_data['process_flow'] or not isinstance(st.session_state.freight_data['process_flow'].get('parameters'), dict):
+                    st.error("Process flow parameters are missing. Please check the process flow generation.")
+                    st.stop()
+                    
+                # Current parameters
+                current_params = {
+                    "discharge_rate": st.session_state.freight_data["process_flow"]["parameters"].get("discharge_rate", 50),
+                    "qa_percentage": st.session_state.freight_data["process_flow"]["parameters"].get("qa_percentage", 1.0),
+                    "yard_transfer_rate": st.session_state.freight_data["process_flow"]["parameters"].get("yard_transfer_rate", 50),
+                    "dwell_time_days": st.session_state.freight_data.get("operational_assumptions", {}).get("dwell_time_days", 30),
+                    "parallel_resources": st.session_state.freight_data["process_flow"]["parameters"].get("discharge_capacity", 1)
+                }
+                
+                # Run simulation with current parameters
+                current_results = run_parameterized_simulation(st.session_state.freight_data, current_params)
+                
+                # Check if current simulation returned an error
+                if "error" in current_results:
+                    st.error(f"Current configuration simulation failed: {current_results['error']}")
+                    st.info("Please complete the previous steps in the workflow before using the comparison.")
+                    st.stop()
+            except Exception as e:
+                st.error(f"Error accessing current parameters: {str(e)}")
+                st.info("Please ensure you've completed the Process Generator step first.")
+                st.stop()
             
             # Optimized parameters (from tab 2)
             # For simplicity, we'll use fixed optimized parameters
@@ -589,6 +660,18 @@ with tab3:
             
             # Run simulation with optimized parameters
             optimized_results = run_parameterized_simulation(st.session_state.freight_data, optimized_params)
+            
+            # Check if optimized simulation returned an error
+            if "error" in optimized_results:
+                st.error(f"Optimized configuration simulation failed: {optimized_results['error']}")
+                st.info("Please complete the previous steps in the workflow before using the comparison.")
+                st.stop()
+            
+            # Validate performance metrics exist in both results
+            if "performance" not in current_results or "performance" not in optimized_results:
+                st.error("Performance metrics missing in simulation results.")
+                st.info("Please check the process flow and simulation steps.")
+                st.stop()
             
             # Display comparison
             st.subheader("Parameter Comparison")
