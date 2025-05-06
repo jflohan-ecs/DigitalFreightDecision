@@ -248,64 +248,72 @@ with tab1:
 with tab2:
     st.subheader("Equipment Requirements")
     
-    # Create equipment tables
-    equipment_cats = ["handling_equipment", "inspection_equipment", "terminal_infrastructure"]
-    
-    for i, category in enumerate(equipment_cats):
-        if calculations['equipment_requirements'][category]:
-            st.markdown(f"#### {category.replace('_', ' ').title()}")
+    # Check if equipment requirements exist
+    if 'equipment_requirements' in calculations and isinstance(calculations['equipment_requirements'], dict):
+        # Create equipment tables
+        equipment_cats = ["handling_equipment", "inspection_equipment", "terminal_infrastructure"]
+        
+        for i, category in enumerate(equipment_cats):
+            if category in calculations['equipment_requirements'] and calculations['equipment_requirements'][category]:
+                st.markdown(f"#### {category.replace('_', ' ').title()}")
+                
+                # Create DataFrame for equipment
+                equip_data = []
+                for item in calculations['equipment_requirements'][category]:
+                    equip_data.append({
+                        "Equipment Type": item["equipment_type"],
+                        "Quantity": item["quantity"],
+                        "Unit Cost": f"${item['unit_cost']:,}",
+                        "Total Cost": f"${item['total_cost']:,}"
+                    })
+                
+                equip_df = pd.DataFrame(equip_data)
+                st.table(equip_df)
+        
+        # Equipment cost breakdown chart if we have equipment data
+        equipment_labels = []
+        equipment_costs = []
+        
+        for category in equipment_cats:
+            if category in calculations['equipment_requirements']:
+                for item in calculations['equipment_requirements'][category]:
+                    equipment_labels.append(item["equipment_type"])
+                    equipment_costs.append(item["total_cost"])
+        
+        if equipment_labels and equipment_costs:
+            st.subheader("Equipment Cost Breakdown")
             
-            # Create DataFrame for equipment
-            equip_data = []
-            for item in calculations['equipment_requirements'][category]:
-                equip_data.append({
-                    "Equipment Type": item["equipment_type"],
-                    "Quantity": item["quantity"],
-                    "Unit Cost": f"${item['unit_cost']:,}",
-                    "Total Cost": f"${item['total_cost']:,}"
-                })
+            # Create horizontal bar chart
+            fig = px.bar(
+                x=equipment_costs,
+                y=equipment_labels,
+                orientation='h',
+                labels={'x': 'Cost ($)', 'y': 'Equipment Type'},
+                title='Equipment Cost Breakdown',
+                color=equipment_costs,
+                color_continuous_scale='Blues'
+            )
             
-            equip_df = pd.DataFrame(equip_data)
-            st.table(equip_df)
-    
-    # Equipment cost breakdown chart
-    st.subheader("Equipment Cost Breakdown")
-    
-    equipment_labels = []
-    equipment_costs = []
-    
-    for category in equipment_cats:
-        for item in calculations['equipment_requirements'][category]:
-            equipment_labels.append(item["equipment_type"])
-            equipment_costs.append(item["total_cost"])
-    
-    # Create horizontal bar chart
-    fig = px.bar(
-        x=equipment_costs,
-        y=equipment_labels,
-        orientation='h',
-        labels={'x': 'Cost ($)', 'y': 'Equipment Type'},
-        title='Equipment Cost Breakdown',
-        color=equipment_costs,
-        color_continuous_scale='Blues'
-    )
-    
-    fig.update_layout(yaxis={'categoryorder': 'total ascending'})
-    st.plotly_chart(fig, use_container_width=True)
-    
-    # Equipment recommendations
-    st.subheader("Equipment Recommendations")
-    
-    # Format total equipment cost
-    total_equipment_cost = calculations['equipment_requirements']['total_equipment_cost']
-    annual_throughput = calculations['annual_throughput']
-    
-    st.markdown(f"""
-    - **Total Equipment Cost**: ${total_equipment_cost:,.0f}
-    - **Equipment Cost per Annual Unit**: ${total_equipment_cost / annual_throughput:.2f} per unit/TEU/tonne
-    """)
+            fig.update_layout(yaxis={'categoryorder': 'total ascending'})
+            st.plotly_chart(fig, use_container_width=True)
+        
+        # Equipment recommendations
+        st.subheader("Equipment Recommendations")
+        
+        # Format total equipment cost with safety checks
+        total_equipment_cost = calculations['equipment_requirements'].get('total_equipment_cost', 0)
+        annual_throughput = calculations.get('annual_throughput', 1)  # Avoid division by zero
+        
+        st.markdown(f"""
+        - **Total Equipment Cost**: ${total_equipment_cost:,.0f}
+        - **Equipment Cost per Annual Unit**: ${total_equipment_cost / annual_throughput:.2f} per unit/TEU/tonne
+        """)
+    else:
+        st.info("Equipment requirements data is not available. Please run the simulation first.")
     
     # Specific recommendations based on freight type
+    freight_type = st.session_state.freight_data.get('freight_type', 'General')
+    
     if freight_type == "Container":
         st.markdown("""
         ### Container Terminal Equipment Recommendations:
@@ -342,61 +350,75 @@ with tab2:
 with tab3:
     st.subheader("Capital Expenditure (CapEx) Breakdown")
     
-    # Display total CapEx with breakdown
-    total_capex = calculations['capex_estimates']['total_capex']
-    
-    # Create CapEx summary table
-    capex_categories = {
-        "yard_development": "Yard Development",
-        "equipment": "Equipment",
-        "buildings": "Buildings",
-        "other": "Other Costs"
-    }
-    
-    capex_summary = []
-    
-    for cat_key, cat_name in capex_categories.items():
-        category_total = sum(item["total_cost"] for item in calculations['capex_estimates'][cat_key].values())
-        percentage = category_total / total_capex * 100 if total_capex > 0 else 0
+    # Check if CapEx data exists
+    if 'capex_estimates' in calculations and isinstance(calculations['capex_estimates'], dict) and 'total_capex' in calculations['capex_estimates']:
+        # Display total CapEx with breakdown
+        total_capex = calculations['capex_estimates']['total_capex']
         
-        capex_summary.append({
-            "Category": cat_name,
-            "Cost": f"${category_total:,.0f}",
-            "Percentage": f"{percentage:.1f}%"
-        })
-    
-    # Add total row
-    capex_summary.append({
-        "Category": "Total CapEx",
-        "Cost": f"${total_capex:,.0f}",
-        "Percentage": "100%"
-    })
-    
-    capex_df = pd.DataFrame(capex_summary)
-    st.table(capex_df)
-    
-    # Create CapEx breakdown charts
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        # Pie chart of CapEx breakdown
-        capex_labels = list(capex_categories.values())
-        capex_values = [sum(item["total_cost"] for item in calculations['capex_estimates'][cat_key].values()) 
-                       for cat_key in capex_categories.keys()]
+        # Create CapEx summary table
+        capex_categories = {
+            "yard_development": "Yard Development",
+            "equipment": "Equipment",
+            "buildings": "Buildings",
+            "other": "Other Costs"
+        }
         
-        fig = go.Figure(data=[go.Pie(
-            labels=capex_labels,
-            values=capex_values,
-            hole=.4,
-            marker_colors=['#3498DB', '#2ECC71', '#F1C40F', '#E74C3C']
-        )])
+        capex_summary = []
         
-        fig.update_layout(
-            title_text="CapEx Breakdown by Category",
-            annotations=[dict(text=f"${total_capex:,.0f}", x=0.5, y=0.5, font_size=15, showarrow=False)]
-        )
+        for cat_key, cat_name in capex_categories.items():
+            if cat_key in calculations['capex_estimates'] and isinstance(calculations['capex_estimates'][cat_key], dict):
+                category_total = sum(item["total_cost"] for item in calculations['capex_estimates'][cat_key].values())
+                percentage = category_total / total_capex * 100 if total_capex > 0 else 0
+                
+                capex_summary.append({
+                    "Category": cat_name,
+                    "Cost": f"${category_total:,.0f}",
+                    "Percentage": f"{percentage:.1f}%"
+                })
         
-        st.plotly_chart(fig, use_container_width=True)
+        # Add total row if we have any categories
+        if capex_summary:
+            capex_summary.append({
+                "Category": "Total CapEx",
+                "Cost": f"${total_capex:,.0f}",
+                "Percentage": "100%"
+            })
+            
+            capex_df = pd.DataFrame(capex_summary)
+            st.table(capex_df)
+            
+            # Create CapEx breakdown charts
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                # Pie chart of CapEx breakdown
+                if len(capex_summary) > 1:  # Only if we have actual categories
+                    capex_labels = []
+                    capex_values = []
+                    
+                    for cat_key, cat_name in capex_categories.items():
+                        if cat_key in calculations['capex_estimates'] and isinstance(calculations['capex_estimates'][cat_key], dict):
+                            capex_labels.append(cat_name)
+                            capex_values.append(sum(item["total_cost"] for item in calculations['capex_estimates'][cat_key].values()))
+                    
+                    if capex_labels and capex_values:
+                        fig = go.Figure(data=[go.Pie(
+                            labels=capex_labels,
+                            values=capex_values,
+                            hole=.4,
+                            marker_colors=['#3498DB', '#2ECC71', '#F1C40F', '#E74C3C']
+                        )])
+                        
+                        fig.update_layout(
+                            title_text="CapEx Breakdown by Category",
+                            annotations=[dict(text=f"${total_capex:,.0f}", x=0.5, y=0.5, font_size=15, showarrow=False)]
+                        )
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("CapEx details are not available.")
+    else:
+        st.info("Capital expenditure data is not available. Please run the simulation first.")
     
     with col2:
         # CapEx per sqm and per annual unit
