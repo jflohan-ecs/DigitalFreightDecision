@@ -65,11 +65,20 @@ class FreightSimulation:
     
     def calculate_processing_time(self, node):
         """Calculate processing time for a node, evaluating string expressions if needed"""
+        # Check if time attribute exists
+        if 'time' not in node:
+            return 0  # Default to zero processing time if not specified
+            
         time_value = node['time']
         if isinstance(time_value, str):
             # Evaluate expressions like "dwell_time_days*24"
             params = self.process_flow['parameters']
-            return eval(time_value, {"__builtins__": {}}, params)
+            try:
+                return eval(time_value, {"__builtins__": {}}, params)
+            except Exception as e:
+                # If there's an error in evaluation, return a small default value
+                print(f"Error evaluating time expression '{time_value}': {str(e)}")
+                return 0.1
         return time_value
     
     def get_next_node(self, current_node_id, entity):

@@ -76,11 +76,18 @@ if run_simulation:
             progress_bar.progress(i + 1)
         
         # Run the actual simulation
-        simulation_results = run_freight_simulation(
-            process_flow, 
-            sim_days=sim_days, 
-            random_seed=random_seed
-        )
+        try:
+            simulation_results = run_freight_simulation(
+                process_flow, 
+                sim_days=sim_days, 
+                random_seed=random_seed
+            )
+        except Exception as e:
+            st.error(f"Simulation failed: {str(e)}")
+            # Try to provide a more detailed error message for easier debugging
+            import traceback
+            st.code(traceback.format_exc(), language="python")
+            return
         
         # Store results in session state
         st.session_state.simulation_results = simulation_results
