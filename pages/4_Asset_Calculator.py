@@ -131,106 +131,119 @@ with tab1:
     
     st.table(yard_df)
     
-    # Create pie chart for yard breakdown
-    area_labels = ["Storage", "Circulation", "Operational"]
-    area_values = [
-        calculations['yard_requirements']['effective_storage_area_sqm'],
-        calculations['yard_requirements']['circulation_area_sqm'],
-        calculations['yard_requirements']['operational_area_sqm']
-    ]
-    
-    fig = go.Figure(data=[go.Pie(
-        labels=area_labels,
-        values=area_values,
-        hole=.4,
-        marker_colors=['#2E86C1', '#3498DB', '#85C1E9']
-    )])
-    
-    fig.update_layout(
-        title_text="Yard Area Breakdown",
-        annotations=[dict(text=f"{sum(area_values):,.0f} sqm", x=0.5, y=0.5, font_size=15, showarrow=False)]
-    )
-    
-    st.plotly_chart(fig, use_container_width=True)
-    
-    # Compare with available land
-    available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
-    required_land = calculations['yard_requirements']['total_space_required_with_margin_sqm']
-    
-    st.subheader("Land Availability Analysis")
-    
-    land_col1, land_col2 = st.columns(2)
-    
-    with land_col1:
-        # Create a gauge chart for land usage
-        land_usage_pct = min(100, required_land / available_land * 100) if available_land > 0 else 100
+    # Create pie chart for yard breakdown if yard requirements are available
+    if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict):
+        area_labels = ["Storage", "Circulation", "Operational"]
+        area_values = [
+            calculations['yard_requirements'].get('effective_storage_area_sqm', 0),
+            calculations['yard_requirements'].get('circulation_area_sqm', 0),
+            calculations['yard_requirements'].get('operational_area_sqm', 0)
+        ]
         
-        fig = go.Figure(go.Indicator(
-            mode = "gauge+number",
-            value = land_usage_pct,
-            title = {'text': "Land Usage (%)"},
-            gauge = {
-                'axis': {'range': [None, 100]},
-                'bar': {'color': "darkblue"},
-                'steps': [
-                    {'range': [0, 60], 'color': "lightgreen"},
-                    {'range': [60, 80], 'color': "yellow"},
-                    {'range': [80, 100], 'color': "lightcoral"}
-                ],
-                'threshold': {
-                    'line': {'color': "red", 'width': 4},
-                    'thickness': 0.75,
-                    'value': 100
-                }
-            }
-        ))
-        
-        st.plotly_chart(fig, use_container_width=True)
-    
-    with land_col2:
-        st.markdown("### Land Requirements vs. Availability")
-        
-        land_comparison = pd.DataFrame({
-            "Item": ["Available Land", "Required Land", "Surplus/Deficit"],
-            "Area (sqm)": [
-                f"{available_land:,.0f}",
-                f"{required_land:,.0f}",
-                f"{available_land - required_land:,.0f}"
-            ]
-        })
-        
-        st.table(land_comparison)
-        
-        if required_land > available_land:
-            st.warning(f"⚠️ Land shortage: You need {required_land - available_land:,.0f} sqm more land than available.")
+        # Only show pie chart if there are non-zero values
+        if sum(area_values) > 0:
+            fig = go.Figure(data=[go.Pie(
+                labels=area_labels,
+                values=area_values,
+                hole=.4,
+                marker_colors=['#2E86C1', '#3498DB', '#85C1E9']
+            )])
+            
+            fig.update_layout(
+                title_text="Yard Area Breakdown",
+                annotations=[dict(text=f"{sum(area_values):,.0f} sqm", x=0.5, y=0.5, font_size=15, showarrow=False)]
+            )
+            
+            st.plotly_chart(fig, use_container_width=True)
         else:
-            st.success(f"✅ Sufficient land: You have a surplus of {available_land - required_land:,.0f} sqm.")
+            st.info("Yard area breakdown is not available.")
+    else:
+        st.info("Yard area breakdown is not available.")
+    
+    # Compare with available land if yard requirements are available
+    if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict):
+        available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
+        required_land = calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 0)
+        
+        st.subheader("Land Availability Analysis")
+        
+        land_col1, land_col2 = st.columns(2)
+        
+        with land_col1:
+            # Create a gauge chart for land usage
+            land_usage_pct = min(100, required_land / available_land * 100) if available_land > 0 else 100
+            
+            fig = go.Figure(go.Indicator(
+                mode = "gauge+number",
+                value = land_usage_pct,
+                title = {'text': "Land Usage (%)"},
+                gauge = {
+                    'axis': {'range': [None, 100]},
+                    'bar': {'color': "darkblue"},
+                    'steps': [
+                        {'range': [0, 60], 'color': "lightgreen"},
+                        {'range': [60, 80], 'color': "yellow"},
+                        {'range': [80, 100], 'color': "lightcoral"}
+                    ],
+                    'threshold': {
+                        'line': {'color': "red", 'width': 4},
+                        'thickness': 0.75,
+                        'value': 100
+                    }
+                }
+            ))
+            
+            st.plotly_chart(fig, use_container_width=True)
+        
+        with land_col2:
+            st.markdown("### Land Requirements vs. Availability")
+            
+            land_comparison = pd.DataFrame({
+                "Item": ["Available Land", "Required Land", "Surplus/Deficit"],
+                "Area (sqm)": [
+                    f"{available_land:,.0f}",
+                    f"{required_land:,.0f}",
+                    f"{available_land - required_land:,.0f}"
+                ]
+            })
+            
+            st.table(land_comparison)
+            
+            if required_land > available_land:
+                st.warning(f"⚠️ Land shortage: You need {required_land - available_land:,.0f} sqm more land than available.")
+            else:
+                st.success(f"✅ Sufficient land: You have a surplus of {available_land - required_land:,.0f} sqm.")
+    else:
+        st.info("Land availability analysis requires yard requirements data which is currently unavailable.")
     
     # Specific yard details based on freight type
-    st.subheader(f"Detailed {st.session_state.freight_data['freight_type']} Yard Specifications")
-    
-    # Format details based on freight type
-    freight_type = st.session_state.freight_data['freight_type']
-    details = calculations['yard_requirements']['details']
-    
-    if freight_type == "Container":
-        st.markdown(f"""
-        - **TEU Capacity**: {details.get('teu_capacity', 0):,} TEU
-        - **Ground Slots**: {details.get('ground_slots', 0):,}
-        - **Stacking Height**: {details.get('stacking_height', 0)} high
-        - **Storage Density**: {details.get('teu_per_sqm', 0):.2f} TEU per sqm
-        """)
-    elif freight_type == "Bulk":
-        st.markdown(f"""
-        - **Storage Capacity**: {details.get('tonnage_capacity', 0):,} tonnes
-        - **Stockpile Height**: {details.get('stockpile_height_m', 0)} meters
-        - **Storage Density**: {details.get('tonnes_per_sqm', 0):.2f} tonnes per sqm
-        """)
+    if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict) and 'details' in calculations['yard_requirements']:
+        st.subheader(f"Detailed {st.session_state.freight_data['freight_type']} Yard Specifications")
+        
+        # Format details based on freight type
+        freight_type = st.session_state.freight_data['freight_type']
+        details = calculations['yard_requirements']['details']
+        
+        if freight_type == "Container":
+            st.markdown(f"""
+            - **TEU Capacity**: {details.get('teu_capacity', 0):,} TEU
+            - **Ground Slots**: {details.get('ground_slots', 0):,}
+            - **Stacking Height**: {details.get('stacking_height', 0)} high
+            - **Storage Density**: {details.get('teu_per_sqm', 0):.2f} TEU per sqm
+            """)
+        elif freight_type == "Bulk":
+            st.markdown(f"""
+            - **Storage Capacity**: {details.get('tonnage_capacity', 0):,} tonnes
+            - **Stockpile Height**: {details.get('stockpile_height_m', 0)} meters
+            - **Storage Density**: {details.get('tonnes_per_sqm', 0):.2f} tonnes per sqm
+            """)
+        else:
+            st.markdown(f"""
+            - **Unit Capacity**: {details.get('unit_capacity', 0):,} units
+            - **Space per Unit**: {details.get('space_per_unit_sqm', 0):.2f} sqm per unit
+            """)
     else:
-        st.markdown(f"""
-        - **Unit Capacity**: {details.get('unit_capacity', 0):,} units
-        - **Space per Unit**: {details.get('space_per_unit_sqm', 0):.2f} sqm per unit
-        """)
+        st.info("Detailed yard specifications are not available.")
 
 with tab2:
     st.subheader("Equipment Requirements")
@@ -387,10 +400,19 @@ with tab3:
     
     with col2:
         # CapEx per sqm and per annual unit
-        yard_area = calculations['yard_requirements']['total_space_required_with_margin_sqm']
-        annual_throughput = calculations['annual_throughput']
+        if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict) and 'total_space_required_with_margin_sqm' in calculations['yard_requirements']:
+            yard_area = calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 1)
+        else:
+            # Use total_area if it was calculated in the KPI section
+            yard_area = total_area if 'total_area' in locals() else 1
+            
+        annual_throughput = calculations.get('annual_throughput', 1)
         
         st.markdown("### CapEx Metrics")
+        
+        # Safely get metrics with fallbacks
+        equipment_percentage = calculations['capex_estimates'].get('metrics', {}).get('equipment_percentage', 0)
+        civil_works_percentage = calculations['capex_estimates'].get('metrics', {}).get('civil_works_percentage', 0)
         
         metrics_df = pd.DataFrame({
             "Metric": [
@@ -402,14 +424,15 @@ with tab3:
             "Value": [
                 f"${total_capex / yard_area:.2f} per sqm",
                 f"${total_capex / annual_throughput:.2f} per unit",
-                f"{calculations['capex_estimates']['metrics']['equipment_percentage']:.1f}%",
-                f"{calculations['capex_estimates']['metrics']['civil_works_percentage']:.1f}%"
+                f"{equipment_percentage:.1f}%",
+                f"{civil_works_percentage:.1f}%"
             ]
         })
         
         st.table(metrics_df)
         
         # Industry benchmark comparison
+        freight_type = st.session_state.freight_data.get('freight_type', 'General')
         if freight_type == "Container":
             benchmark = 250  # $/sqm
         elif freight_type == "Bulk":
@@ -561,21 +584,24 @@ st.markdown("---")
 st.subheader("Recommendations")
 
 # Land availability recommendation
-available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
-required_land = calculations['yard_requirements']['total_space_required_with_margin_sqm']
-
-if required_land > available_land:
-    st.warning(f"""
-    ### Land Constraint Issue
+if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict) and 'total_space_required_with_margin_sqm' in calculations['yard_requirements']:
+    available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
+    required_land = calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 0)
     
-    The required terminal area ({required_land:,.0f} sqm) exceeds available land ({available_land:,.0f} sqm).
-    
-    **Options to consider:**
-    - Reduce dwell time from {st.session_state.freight_data["operational_assumptions"]["dwell_time_days"]} days to optimize storage
-    - Explore higher density storage solutions (e.g., higher stacking, narrower aisles)
-    - Consider phased development if throughput will ramp up over time
-    - Seek additional adjacent land if possible
-    """)
+    if required_land > available_land:
+        dwell_time = st.session_state.freight_data["operational_assumptions"].get("dwell_time_days", 5)
+        
+        st.warning(f"""
+        ### Land Constraint Issue
+        
+        The required terminal area ({required_land:,.0f} sqm) exceeds available land ({available_land:,.0f} sqm).
+        
+        **Options to consider:**
+        - Reduce dwell time from {dwell_time} days to optimize storage
+        - Explore higher density storage solutions (e.g., higher stacking, narrower aisles)
+        - Consider phased development if throughput will ramp up over time
+        - Seek additional adjacent land if possible
+        """)
 
 # CapEx recommendation
 throughput = calculations['annual_throughput']
