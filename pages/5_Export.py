@@ -128,9 +128,14 @@ with st.spinner("Generating preview..."):
     bottleneck_chart = create_bottleneck_chart(st.session_state.simulation_results.get('bottlenecks', []))
     bottleneck_chart_b64 = image_to_base64(bottleneck_chart)
     
-    # CapEx breakdown chart
-    capex_chart = create_capex_breakdown_pie(st.session_state.asset_calculations['capex_estimates'])
-    capex_chart_b64 = image_to_base64(capex_chart)
+    # CapEx breakdown chart - safely get it if available
+    capex_chart_b64 = None
+    if 'asset_calculations' in st.session_state and isinstance(st.session_state.asset_calculations, dict) and 'capex_estimates' in st.session_state.asset_calculations:
+        try:
+            capex_chart = create_capex_breakdown_pie(st.session_state.asset_calculations['capex_estimates'])
+            capex_chart_b64 = image_to_base64(capex_chart)
+        except Exception as e:
+            st.warning(f"Could not generate CapEx chart: {str(e)}")
 
 # Create tabs for different sections of the report
 tab1, tab2, tab3, tab4 = st.tabs(["Process Flow", "Simulation Results", "Asset Requirements", "Report Summary"])
@@ -145,24 +150,28 @@ with tab1:
     # Create a table of process steps
     process_data = []
     for node in st.session_state.process_flow["nodes"]:
-        # Calculate time if it's an expression
-        if isinstance(node["time"], str):
-            try:
-                time_value = eval(node["time"], {}, st.session_state.process_flow["parameters"])
-            except:
-                time_value = node["time"]  # Keep as string if can't evaluate
-        else:
-            time_value = node["time"]
+        # Initialize default values
+        time_display = "N/A"
         
-        # Format time for display
-        if time_value == 0:
-            time_display = "N/A"
-        else:
-            time_display = f"{time_value:.2f} hours"
+        # Only process time if the key exists
+        if "time" in node:
+            # Calculate time if it's an expression
+            if isinstance(node["time"], str):
+                try:
+                    time_value = eval(node["time"], {}, st.session_state.process_flow["parameters"])
+                except:
+                    time_value = node["time"]  # Keep as string if can't evaluate
+            else:
+                time_value = node["time"]
             
+            # Format time for display
+            if time_value and time_value != 0:
+                time_display = f"{time_value:.2f} hours"
+        
+        # Add node details to the table
         process_data.append({
-            "Step": node["name"],
-            "Type": node["type"].capitalize(),
+            "Step": node.get("name", "Unknown"),
+            "Type": node.get("type", "process").capitalize(),
             "Processing Time": time_display
         })
     
@@ -214,9 +223,12 @@ with tab3:
     with col2:
         st.metric("Peak Storage", f"{asset_calc['peak_storage_units']:,} units")
     
-    # CapEx chart
+    # CapEx chart - only display if available
     st.markdown("### CapEx Breakdown")
-    st.markdown(f'<img src="data:image/png;base64,{capex_chart_b64}" width="80%">', unsafe_allow_html=True)
+    if capex_chart_b64:
+        st.markdown(f'<img src="data:image/png;base64,{capex_chart_b64}" width="80%">', unsafe_allow_html=True)
+    else:
+        st.warning("CapEx breakdown chart is not available. Please complete the Asset Calculator step first.")
     
     # Equipment summary
     st.markdown("### Key Equipment Requirements")
@@ -235,8 +247,9 @@ with tab3:
 with tab4:
     st.markdown("### Report Summary")
     
-    # Project overview
-    st.markdown(f"""
+    # Project overview - safely display information that might be missing
+    # First let's prepare the markdown with common elements
+    terminal_analysis = f"""
     #### {st.session_state.freight_data['freight_type']} Terminal Analysis
     
     This analysis has evaluated the operational, spatial, and financial requirements for a 
@@ -250,9 +263,20 @@ with tab4:
     #### Key Findings:
     
     - **Land Requirement**: {asset_calc['yard_requirements']['total_space_required_with_margin_sqm']:,.0f} sqm
+    """
+    
+    # Check if capex estimates are available
+    has_capex = 'capex_estimates' in asset_calc and 'total_capex' in asset_calc['capex_estimates']
+    
+    if has_capex:
+        # Add CapEx information if available
+        terminal_analysis += f"""
     - **Total CapEx Estimate**: ${asset_calc['capex_estimates']['total_capex']:,.0f}
     - **CapEx per Annual Unit**: ${asset_calc['capex_estimates']['total_capex'] / annual_throughput:.2f}
-    """)
+        """
+    
+    # Display the analysis
+    st.markdown(terminal_analysis)
     
     # Recommendations
     st.markdown("#### Key Recommendations:")
