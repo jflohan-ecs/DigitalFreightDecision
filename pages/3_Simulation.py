@@ -117,7 +117,32 @@ if 'simulation_results' in st.session_state and st.session_state.simulation_resu
         )
         
     with kpi3:
-        annual_throughput = results['throughput_per_day'] * 365
+        # Calculate annual throughput based on daily rate scaled to annual
+        # The current way of calculating is incorrect because it doesn't account for vessel schedule
+        # Daily throughput * 365 days = incorrect annual throughput
+        
+        # Use vessel size and weekly visits for more accurate projections
+        vessel_size = process_flow["parameters"].get("vessel_size", 1000)
+        visits_per_week = process_flow["parameters"].get("visits_per_week", 1)
+        
+        # Calculate theoretical annual throughput based on vessel arrivals
+        theoretical_annual = vessel_size * visits_per_week * 52
+        
+        # Calculate how much of the theoretical throughput can actually be processed based on simulation results
+        # Scale the simulation result (which is for sim_days) to a full year
+        completion_rate = results.get("completion_rate", 1.0)  # Default to 100% if not available
+        
+        # Use the completion rate to adjust the theoretical throughput
+        annual_throughput = theoretical_annual * completion_rate
+        
+        # Print debug information
+        print(f"DEBUG - Daily throughput from simulation: {results['throughput_per_day']:.2f} units/day")
+        print(f"DEBUG - Naive annual calculation (daily * 365): {results['throughput_per_day'] * 365:.0f} units")
+        print(f"DEBUG - Vessel size: {vessel_size} units")
+        print(f"DEBUG - Visits per week: {visits_per_week}")
+        print(f"DEBUG - Theoretical annual throughput: {theoretical_annual} units")
+        print(f"DEBUG - Completion rate: {completion_rate:.2%}")
+        print(f"DEBUG - Adjusted annual throughput: {annual_throughput:.0f} units")
         st.metric(
             label="Projected Annual Throughput",
             value=f"{annual_throughput:,.0f} units"
