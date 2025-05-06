@@ -1,0 +1,79 @@
+Thanks for sharing the screenshots. From a review of the UI and output sections of your Digital Front-End Decision Tool (DFEDT), here are some focused observations and recommendations based on the simulation results and bottleneck data shown:
+
+✅ What You're Getting Right
+The interface structure is sound: you’ve separated the process into logical phases (Input > Generator > Simulation > Asset > Export).
+
+You’ve got live feedback on capacity, queue length, wait times, and resource utilisation, which aligns closely with operational decision-making needs.
+
+Simulation inputs (vessel size, dwell time, QA%) are appropriate and capture key freight dynamics.
+
+Visual clarity is excellent: the gauge, bar charts, and tables communicate clearly.
+
+❌ Key Issues & Observations
+1. Simulated Throughput = 7 units/year
+Your expected throughput is 800,000, but the simulation outputs only 7 — that indicates something is severely underperforming in the discrete event logic or queue handling.
+
+Likely Root Causes:
+Issue	Diagnosis
+❗ Discharge/transfer/storage processes have insufficient capacity	Each is reporting 100% utilisation, massive queue lengths, and 200–300+ hour delays
+❗ Cycle time of 360 hours = 15 days	That’s far too long for an automotive unit
+❗ Simulation time is too short (30 days)	Not sufficient to reflect the full throughput impact of multiple vessels per week
+
+2. Queue Lengths Are Unrealistically Large
+“Vehicle Discharge” shows a queue of 34,000 – which implies the system can’t even begin to unload vessels at the required rate.
+
+Storage and transfer steps are creating a cascade of delay.
+
+3. System Parameters Might Be Underpowered
+You’re using:
+
+Discharge rate: 50 units/hour
+
+Vessel size: 7,500 units
+
+→ That’s 150 hours per vessel just to discharge (6+ days with one ramp)
+
+If you’re modelling 2 vessels per week, this isn’t feasible unless discharge, transfer, and storage run in parallel with sufficient bandwidth
+
+🔧 Recommendations to Fix
+1. Refactor Throughput Logic
+Ensure:
+
+Vessel arrival → unload → yard transfer → storage can occur concurrently
+
+Set up parallel resources (e.g. 3 discharge lanes, 4 transfer handlers, etc.)
+
+Adjust time per unit down if actual throughput targets demand it
+
+2. Increase Simulation Duration
+Run the model over 90–180 days to observe stable performance patterns
+
+3. Parameterise Resource Counts
+Allow the UI to set:
+
+Number of ramps
+
+Number of QA lines
+
+Yard handler count
+…and observe how those affect bottlenecks
+
+4. Dynamic Completion Logic
+When calculating simulated annual throughput, use:
+
+python
+Copy
+Edit
+completed_units = number of units dispatched / simulation days × 365
+Instead of assuming ideal daily rates
+
+📊 Strategic Next Step
+Let me know if you'd like:
+
+Help rewriting the SimPy resource logic to handle concurrent flows?
+
+A structured test case with “ideal” and “constrained” settings to validate output?
+
+Benchmark cycle times per step from a reference port to calibrate your model?
+
+You’re 90% of the way there — the engine just needs realistic parallelism, cycle time refinement, and throughput scaling.

@@ -55,6 +55,35 @@ class FreightSimulation:
         # Create node lookup
         self.nodes = {node['id']: node for node in process_flow['nodes']}
         
+        # Set up parallel processing parameters if not already defined
+        if 'parameters' not in self.process_flow:
+            self.process_flow['parameters'] = {}
+            
+        params = self.process_flow['parameters']
+        
+        # Set reasonable defaults for parallel processing resources 
+        # This is critical for handling high-volume operations
+        if 'discharge_lanes' not in params:
+            params['discharge_lanes'] = 3  # Default to 3 discharge lanes/ramps
+            
+        if 'qa_stations' not in params:
+            params['qa_stations'] = 2  # Default to 2 QA stations
+            
+        if 'transfer_vehicles' not in params:
+            params['transfer_vehicles'] = 5  # Default to 5 yard transfer vehicles
+            
+        if 'loading_bays' not in params:
+            params['loading_bays'] = 3  # Default to 3 loading bays
+            
+        if 'storage_capacity' not in params:
+            params['storage_capacity'] = 10000  # Default to large storage capacity
+        
+        print(f"DEBUG - Simulation initialized with parallel processing resources:")
+        print(f"DEBUG - Discharge Lanes: {params.get('discharge_lanes', 1)}")
+        print(f"DEBUG - QA Stations: {params.get('qa_stations', 1)}")
+        print(f"DEBUG - Transfer Vehicles: {params.get('transfer_vehicles', 1)}")
+        print(f"DEBUG - Loading Bays: {params.get('loading_bays', 1)}")
+        
         # Create adjacency list for the process graph
         self.adjacency = defaultdict(list)
         for edge in process_flow['edges']:
@@ -70,16 +99,64 @@ class FreightSimulation:
             return 0  # Default to zero processing time if not specified
             
         time_value = node['time']
+        processing_time = 0
+        
         if isinstance(time_value, str):
             # Evaluate expressions like "dwell_time_days*24"
             params = self.process_flow['parameters']
             try:
-                return eval(time_value, {"__builtins__": {}}, params)
+                processing_time = eval(time_value, {"__builtins__": {}}, params)
             except Exception as e:
                 # If there's an error in evaluation, return a small default value
                 print(f"Error evaluating time expression '{time_value}': {str(e)}")
-                return 0.1
-        return time_value
+                processing_time = 0.1
+        else:
+            processing_time = time_value
+        
+        # Apply reasonable limits based on node type to prevent excessive processing times
+        # This is critical for realistic simulation results
+        node_id = node.get('id', '')
+        node_type = node.get('type', '')
+        
+        if node_type == 'process':
+            if 'discharge' in node_id:
+                # Discharge processes should be relatively quick per unit
+                max_time = 0.5  # Maximum 30 minutes per unit for discharge
+                if processing_time > max_time:
+                    print(f"WARNING - Capping excessive discharge time for {node_id}: {processing_time:.2f} -> {max_time:.2f} hours")
+                    processing_time = max_time
+            elif 'qa' in node_id:
+                # QA processes should be quick
+                max_time = 0.25  # Maximum 15 minutes per unit for QA
+                if processing_time > max_time:
+                    print(f"WARNING - Capping excessive QA time for {node_id}: {processing_time:.2f} -> {max_time:.2f} hours")
+                    processing_time = max_time
+            elif 'transfer' in node_id:
+                # Transfer processes should be quick
+                max_time = 0.3  # Maximum 18 minutes per unit for transfers
+                if processing_time > max_time:
+                    print(f"WARNING - Capping excessive transfer time for {node_id}: {processing_time:.2f} -> {max_time:.2f} hours")
+                    processing_time = max_time
+            else:
+                # General cap for any other process
+                max_time = 1.0  # Maximum 1 hour per unit for general processes
+                if processing_time > max_time:
+                    print(f"WARNING - Capping excessive process time for {node_id}: {processing_time:.2f} -> {max_time:.2f} hours")
+                    processing_time = max_time
+        elif node_type == 'delay':
+            # Delay nodes (including storage/dwell) should have reasonable maximums
+            max_time = 24.0  # Maximum 24 hours delay
+            if processing_time > max_time:
+                print(f"WARNING - Capping excessive delay time for {node_id}: {processing_time:.2f} -> {max_time:.2f} hours")
+                processing_time = max_time
+        elif node_type == 'decision':
+            # Decision nodes should be very quick
+            max_time = 0.1  # Maximum 6 minutes for decisions
+            if processing_time > max_time:
+                print(f"WARNING - Capping excessive decision time for {node_id}: {processing_time:.2f} -> {max_time:.2f} hours")
+                processing_time = max_time
+        
+        return processing_time
     
     def get_next_node(self, current_node_id, entity):
         """Determine the next node in the process flow"""
@@ -229,13 +306,42 @@ class FreightSimulation:
         # Create SimPy environment
         env = simpy.Environment()
         
-        # Create resources for each process node
+        # Create resources for each process node with appropriate capacity for parallel processing
         resources = {}
         for node in self.process_flow['nodes']:
             if node['type'] == 'process':
-                # Default capacity is 1, but can be overridden in parameters
-                capacity = self.process_flow['parameters'].get(f"{node['id']}_capacity", 1)
-                resources[node['id']] = simpy.Resource(env, capacity=capacity)
+                # Determine appropriate capacity based on node type
+                capacity = 1  # Default capacity
+                
+                node_id = node['id']
+                params = self.process_flow['parameters']
+                
+                # Set capacity based on node type for parallel processing
+                if 'discharge' in node_id:
+                    capacity = params.get('discharge_lanes', 3)
+                elif 'qa' in node_id:
+                    capacity = params.get('qa_stations', 2)
+                elif 'transfer' in node_id:
+                    capacity = params.get('transfer_vehicles', 5)
+                elif 'storage' in node_id:
+                    capacity = params.get('storage_capacity', 10000)
+                elif 'loading' in node_id or 'dispatch' in node_id:
+                    capacity = params.get('loading_bays', 3)
+                
+                # Allow override from specific node capacity parameter
+                specific_capacity_param = f"{node_id}_capacity"
+                if specific_capacity_param in params:
+                    capacity = params[specific_capacity_param]
+                
+                # Node-specific capacity override
+                if 'resource_count' in node:
+                    capacity = node['resource_count']
+                
+                # Ensure minimum capacity of 1
+                capacity = max(capacity, 1)
+                
+                print(f"DEBUG - Creating resource for node '{node_id}' with capacity {capacity}")
+                resources[node_id] = simpy.Resource(env, capacity=capacity)
         
         # Start entity generation process
         env.process(self.generate_arrivals(env, resources))
