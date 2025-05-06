@@ -256,7 +256,16 @@ class FreightSimulation:
         completion_rate = len(completed_entities) / total_entities if total_entities > 0 else 0
         
         # Calculate throughput
-        throughput_per_day = len(completed_entities) / (self.sim_duration / 24)
+        # Adjust the calculation to reflect real-world daily throughput from simulation
+        # If we're simulating 30 days, this should give us actual daily throughput
+        # But we need to scale it appropriately to account for simulation length
+        sim_days = self.sim_duration / 24
+        throughput_per_day = len(completed_entities) / sim_days if sim_days > 0 else 0
+        
+        # Log throughput information for debugging
+        print(f"DEBUG - Simulation length: {sim_days} days")
+        print(f"DEBUG - Completed entities: {len(completed_entities)}")
+        print(f"DEBUG - Throughput per day: {throughput_per_day}")
         
         # Calculate cycle times
         cycle_times = []
@@ -366,12 +375,22 @@ def run_freight_simulation(process_flow, sim_days=30, random_seed=42):
     Returns:
         dict: Simulation results
     """
-    # Add vessel size and visits per week to parameters
+    # Add vessel size and visits per week to parameters with more realistic defaults
+    vessel_profile = process_flow.get('vessel_profile', {})
+    
     if 'vessel_size' not in process_flow['parameters']:
-        process_flow['parameters']['vessel_size'] = 1000
+        # Use the vessel size from freight data if available, or default to 1000
+        process_flow['parameters']['vessel_size'] = vessel_profile.get('vessel_size', 1000)
     
     if 'visits_per_week' not in process_flow['parameters']:
-        process_flow['parameters']['visits_per_week'] = 1
+        # Use the visits per week from freight data if available, or default to 1
+        process_flow['parameters']['visits_per_week'] = vessel_profile.get('visits_per_week', 1)
+    
+    # Print debug information
+    print(f"DEBUG - Simulation parameters:")
+    print(f"DEBUG - Vessel Size: {process_flow['parameters']['vessel_size']}")
+    print(f"DEBUG - Visits per Week: {process_flow['parameters']['visits_per_week']}")
+    print(f"DEBUG - Simulation Days: {sim_days}")
     
     # Create and run the simulation
     sim = FreightSimulation(
