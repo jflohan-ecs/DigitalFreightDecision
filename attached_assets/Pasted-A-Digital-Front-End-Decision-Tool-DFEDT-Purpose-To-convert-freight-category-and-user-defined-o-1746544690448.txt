@@ -1,0 +1,57 @@
+A Digital Front-End Decision Tool (DFEDT)
+
+🔧 Purpose
+To convert freight category and user-defined operating assumptions into:
+A mapped value stream process
+A Discrete Event Model (DEM) of that process
+A set of system-level outputs: spatial requirements, CapEx, operational bottlenecks, and throughput viability
+🧱 Core Architecture of the Tool
+1. User Input Layer (Front-End GUI or Form)
+Input Category
+Example Inputs
+Freight Type
+Automotive, Wind, RoRo, etc.
+Vessel Profile
+Size, visits/week, discharge method
+Operational Assumptions
+Discharge rate, dwell time, QA %
+Site Constraints
+Land available, berth access, road/rail
+Commercial Scenario
+Lease duration, revenue model, service type
+
+2. Process Generator Module
+Pulls pre-defined value stream maps and process templates based on freight type
+Loads assumptions into a process logic tree (e.g. from vessel arrival → yard → QA → dispatch)
+Assigns asset blocks to each process step (e.g. linkspan, yard, inspection bay)
+✅ Output: A process flow diagram (or JSON flow structure) linked to assumptions.
+3. Discrete Event Simulation Engine (DEM)
+Built in tools like SimPy (Python), Simul8, or AnyLogic, this engine:
+Simulates flow of entities (e.g. vehicles, containers) through the value stream
+Uses input rates and capacity rules to:
+Identify throughput ceilings
+Quantify queue lengths and dwell times
+Flag bottlenecks
+Calculates utilisation of key assets
+✅ Output: Dynamic system performance – not just static sizes.
+4. Asset Calculator & Design Output Layer
+Uses simulation output to generate:
+Output Metric
+How It’s Calculated
+Required yard space (m²)
+max(storage units) × footprint/unit × spacing factor
+No. of inspection bays
+Based on QA throughput and cycle time
+Equipment list
+Cranes, ramps, scanners – based on handling steps
+Staffing profile
+Tasks per shift, manning ratios
+CapEx range
+Linked to asset size/type × benchmark costs
+Area zoning plan
+Auto-generated heatmap or block layout suggestion
+
+5. Export Layer
+Excel & PDF reports
+API to PowerBI or GIS for integration with spatial planning
+Optional layout generator
