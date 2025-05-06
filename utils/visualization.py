@@ -30,14 +30,15 @@ def create_process_flow_diagram(process_flow):
     # Add nodes with their attributes
     for node in process_flow["nodes"]:
         # Create node attributes safely with default values as needed
+        # IMPORTANT: Don't use 'name' as an attribute key since it conflicts with pydot
         node_attrs = {
-            "name": node.get("name", "Unknown"),
+            "node_name": node.get("name", "Unknown"),  # Use node_name instead of name
             "node_type": node.get("type", "process")
         }
         
         # Only add time attribute if it exists
         if "time" in node:
-            node_attrs["time"] = node["time"]
+            node_attrs["process_time"] = node["time"]  # Use process_time instead of time
             
         G.add_node(node["id"], **node_attrs)
     
@@ -67,7 +68,7 @@ def create_process_flow_diagram(process_flow):
     nx.draw(G, pos, with_labels=False, node_color=node_colors, node_size=700, arrows=True, arrowsize=20)
     
     # Add labels with node names
-    node_labels = {node: G.nodes[node]['name'] for node in G.nodes()}
+    node_labels = {node: G.nodes[node]['node_name'] for node in G.nodes()}
     nx.draw_networkx_labels(G, pos, labels=node_labels, font_size=10)
     
     # Save the image to a bytes buffer
