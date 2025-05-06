@@ -18,6 +18,21 @@ if "freight_data" not in st.session_state:
     st.warning("Please start from the Input Form page to configure your freight data.")
     st.stop()
 
+# Debug information - showing what's in the session state
+with st.expander("Debug Information"):
+    st.write("Session State Keys:", list(st.session_state.keys()))
+    
+    if "freight_data" in st.session_state:
+        st.write("Freight Data Keys:", list(st.session_state.freight_data.keys()))
+        
+        # Check for process_flow
+        if "process_flow" in st.session_state.freight_data:
+            st.write("Process Flow Keys:", list(st.session_state.freight_data["process_flow"].keys()))
+        else:
+            st.write("Process Flow: Not found in freight_data")
+    else:
+        st.write("Freight Data: Not found in session state")
+
 # Page title and description
 st.title("🎯 Auto-Solve Mode")
 st.markdown("""

@@ -22,6 +22,10 @@ if 'freight_data' not in st.session_state or not st.session_state.freight_data["
 # Generate process flow if not already generated
 if 'process_flow' not in st.session_state or st.session_state.process_flow == {}:
     st.session_state.process_flow = generate_process_flow(st.session_state.freight_data)
+    
+    # IMPORTANT: Also add the process flow to the freight_data object for other pages
+    st.session_state.freight_data["process_flow"] = st.session_state.process_flow
+    
     st.success("Process flow generated from your input data.")
 
 # Display freight type and key parameters
@@ -192,6 +196,10 @@ st.table(steps_df)
 # Add a button to manually regenerate the process flow
 if st.button("Regenerate Process Flow"):
     st.session_state.process_flow = generate_process_flow(st.session_state.freight_data)
+    
+    # IMPORTANT: Also update the process flow in the freight_data object
+    st.session_state.freight_data["process_flow"] = st.session_state.process_flow
+    
     st.success("Process flow regenerated successfully!")
     st.rerun()
 
