@@ -127,9 +127,23 @@ class FreightSimulation:
             
             # If this is a decision node, determine if QA is required
             if next_node['type'] == 'decision':
-                # Use the probability from the node
-                prob = eval(str(next_node['probability']), {"__builtins__": {}}, self.process_flow['parameters'])
-                entity.qa_required = random.random() < prob
+                # Check if probability attribute exists
+                if 'probability' in next_node:
+                    try:
+                        # Use the probability from the node
+                        prob_value = next_node['probability']
+                        if isinstance(prob_value, str):
+                            prob = eval(prob_value, {"__builtins__": {}}, self.process_flow['parameters'])
+                        else:
+                            prob = float(prob_value)
+                        entity.qa_required = random.random() < prob
+                    except Exception as e:
+                        # Default fallback if probability evaluation fails
+                        print(f"Error evaluating probability: {str(e)}")
+                        entity.qa_required = random.random() < 0.2  # Default 20% if error
+                else:
+                    # Default probability if not specified
+                    entity.qa_required = random.random() < 0.2  # Default 20%
             
             # Calculate processing time
             process_time = self.calculate_processing_time(next_node)
@@ -271,7 +285,14 @@ class FreightSimulation:
         
         for node_id, usage_data in self.resource_usage.items():
             if usage_data:
-                total_time = sum(entry['duration'] for entry in usage_data)
+                # Calculate total time with safer handling of missing 'duration' field
+                total_time = 0
+                for entry in usage_data:
+                    if 'end_time' in entry and 'start_time' in entry:
+                        # Calculate duration directly if it doesn't exist
+                        duration = entry.get('duration', entry['end_time'] - entry['start_time'])
+                        total_time += duration
+                
                 utilization[node_id] = total_time / self.sim_duration
             else:
                 utilization[node_id] = 0

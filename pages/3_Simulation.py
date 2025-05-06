@@ -305,8 +305,20 @@ if 'simulation_results' in st.session_state and st.session_state.simulation_resu
     # Storage recommendations
     if 'peak_storage_units' in results:
         available_space = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
-        if space_required > available_space:
-            recommendations.append(f"⚠️ **Storage Constraint**: Peak storage requires {space_required:,.0f} sqm but only {available_space:,} sqm is available. Consider reducing dwell time or expanding storage area.")
+        # Make sure space_required is defined before using it
+        space_req = 0
+        if st.session_state.freight_data["freight_type"] == "Container":
+            unit_space = process_flow["parameters"]["unit_size_sqm"] * process_flow["parameters"]["spacing_factor"] / process_flow["parameters"]["stacking_height"]
+            space_req = peak_units * unit_space
+        elif st.session_state.freight_data["freight_type"] == "Bulk":
+            # For bulk, convert to tonnage
+            space_req = peak_units / process_flow["parameters"]["unit_density_tonnes_per_sqm"]
+        else:
+            unit_space = process_flow["parameters"]["unit_size_sqm"] * process_flow["parameters"]["spacing_factor"]
+            space_req = peak_units * unit_space
+            
+        if space_req > available_space:
+            recommendations.append(f"⚠️ **Storage Constraint**: Peak storage requires {space_req:,.0f} sqm but only {available_space:,} sqm is available. Consider reducing dwell time or expanding storage area.")
     
     # Utilization recommendations
     high_utilization = [u for u in results['utilization'] if u['utilization_percentage'] > 85]
