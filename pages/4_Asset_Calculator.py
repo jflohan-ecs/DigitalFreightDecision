@@ -420,186 +420,215 @@ with tab3:
     else:
         st.info("Capital expenditure data is not available. Please run the simulation first.")
     
-    with col2:
-        # CapEx per sqm and per annual unit
-        if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict) and 'total_space_required_with_margin_sqm' in calculations['yard_requirements']:
-            yard_area = calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 1)
-        else:
-            # Use total_area if it was calculated in the KPI section
-            yard_area = total_area if 'total_area' in locals() else 1
+    # Create columns for CapEx breakdown only if we have data
+    if 'capex_estimates' in calculations and isinstance(calculations['capex_estimates'], dict) and 'total_capex' in calculations['capex_estimates']:
+        # Now create the columns within the condition where total_capex is defined
+        col1, col2 = st.columns(2)
+        
+        with col2:
+            # CapEx per sqm and per annual unit
+            if 'yard_requirements' in calculations and isinstance(calculations['yard_requirements'], dict) and 'total_space_required_with_margin_sqm' in calculations['yard_requirements']:
+                yard_area = calculations['yard_requirements'].get('total_space_required_with_margin_sqm', 1)
+            else:
+                # Use total_area if it was calculated in the KPI section
+                yard_area = total_area if 'total_area' in locals() else 1
+                
+            annual_throughput = calculations.get('annual_throughput', 1)
             
-        annual_throughput = calculations.get('annual_throughput', 1)
-        
-        st.markdown("### CapEx Metrics")
-        
-        # Safely get metrics with fallbacks
-        equipment_percentage = calculations['capex_estimates'].get('metrics', {}).get('equipment_percentage', 0)
-        civil_works_percentage = calculations['capex_estimates'].get('metrics', {}).get('civil_works_percentage', 0)
-        
-        metrics_df = pd.DataFrame({
-            "Metric": [
-                "CapEx per Square Meter",
-                "CapEx per Annual Unit",
-                "Equipment as % of Total",
-                "Civil Works as % of Total"
-            ],
-            "Value": [
-                f"${total_capex / yard_area:.2f} per sqm",
-                f"${total_capex / annual_throughput:.2f} per unit",
-                f"{equipment_percentage:.1f}%",
-                f"{civil_works_percentage:.1f}%"
-            ]
-        })
-        
-        st.table(metrics_df)
-        
-        # Industry benchmark comparison
-        freight_type = st.session_state.freight_data.get('freight_type', 'General')
-        if freight_type == "Container":
-            benchmark = 250  # $/sqm
-        elif freight_type == "Bulk":
-            benchmark = 180  # $/sqm
-        elif freight_type == "Automotive":
-            benchmark = 120  # $/sqm
-        else:
-            benchmark = 150  # $/sqm
-        
-        actual = total_capex / yard_area
-        benchmark_ratio = actual / benchmark if benchmark > 0 else 1
-        
-        fig = go.Figure()
-        
-        fig.add_trace(go.Bar(
-            x=["Benchmark", "Current Project"],
-            y=[benchmark, actual],
-            text=[f"${benchmark:.0f}/sqm", f"${actual:.0f}/sqm"],
-            textposition='auto',
-            marker_color=['lightgray', 'blue' if benchmark_ratio <= 1.1 else 'orange' if benchmark_ratio <= 1.3 else 'red']
-        ))
-        
-        fig.update_layout(
-            title="CapEx per sqm vs. Industry Benchmark",
-            yaxis_title="$/sqm",
-            yaxis_range=[0, max(benchmark, actual) * 1.2]
-        )
-        
-        st.plotly_chart(fig, use_container_width=True)
+            st.markdown("### CapEx Metrics")
+            
+            # Safely get metrics with fallbacks
+            equipment_percentage = calculations['capex_estimates'].get('metrics', {}).get('equipment_percentage', 0)
+            civil_works_percentage = calculations['capex_estimates'].get('metrics', {}).get('civil_works_percentage', 0)
+            
+            metrics_df = pd.DataFrame({
+                "Metric": [
+                    "CapEx per Square Meter",
+                    "CapEx per Annual Unit",
+                    "Equipment as % of Total",
+                    "Civil Works as % of Total"
+                ],
+                "Value": [
+                    f"${total_capex / yard_area:.2f} per sqm",
+                    f"${total_capex / annual_throughput:.2f} per unit",
+                    f"{equipment_percentage:.1f}%",
+                    f"{civil_works_percentage:.1f}%"
+                ]
+            })
+            
+            st.table(metrics_df)
+            
+            # Industry benchmark comparison
+            freight_type = st.session_state.freight_data.get('freight_type', 'General')
+            if freight_type == "Container":
+                benchmark = 250  # $/sqm
+            elif freight_type == "Bulk":
+                benchmark = 180  # $/sqm
+            elif freight_type == "Automotive":
+                benchmark = 120  # $/sqm
+            else:
+                benchmark = 150  # $/sqm
+            
+            actual = total_capex / yard_area
+            benchmark_ratio = actual / benchmark if benchmark > 0 else 1
+            
+            fig = go.Figure()
+            
+            fig.add_trace(go.Bar(
+                x=["Benchmark", "Current Project"],
+                y=[benchmark, actual],
+                text=[f"${benchmark:.0f}/sqm", f"${actual:.0f}/sqm"],
+                textposition='auto',
+                marker_color=['lightgray', 'blue' if benchmark_ratio <= 1.1 else 'orange' if benchmark_ratio <= 1.3 else 'red']
+            ))
+            
+            fig.update_layout(
+                title="CapEx per sqm vs. Industry Benchmark",
+                yaxis_title="$/sqm",
+                yaxis_range=[0, max(benchmark, actual) * 1.2]
+            )
+            
+            st.plotly_chart(fig, use_container_width=True)
     
     # Detailed CapEx breakdown
     st.subheader("Detailed CapEx Breakdown")
     
-    # Create expandable sections for each category
-    for cat_key, cat_name in capex_categories.items():
-        with st.expander(f"{cat_name} Breakdown"):
-            items = calculations['capex_estimates'][cat_key]
-            
-            items_data = []
-            for item_key, item in items.items():
-                # Create a row with appropriate data based on item structure
-                if "quantity_sqm" in item:
-                    items_data.append({
-                        "Item": item["description"],
-                        "Quantity": f"{item['quantity_sqm']:,.0f} sqm",
-                        "Unit Cost": f"${item['unit_cost_per_sqm']:.2f}/sqm",
-                        "Total Cost": f"${item['total_cost']:,.0f}"
-                    })
-                elif "quantity_m" in item:
-                    items_data.append({
-                        "Item": item["description"],
-                        "Quantity": f"{item['quantity_m']:,.0f} m",
-                        "Unit Cost": f"${item['unit_cost_per_m']:.2f}/m",
-                        "Total Cost": f"${item['total_cost']:,.0f}"
-                    })
-                elif "percentage" in item:
-                    items_data.append({
-                        "Item": item["description"],
-                        "Quantity": f"{item['percentage']}%",
-                        "Unit Cost": "N/A",
-                        "Total Cost": f"${item['total_cost']:,.0f}"
-                    })
-                else:
-                    items_data.append({
-                        "Item": item["description"],
-                        "Quantity": f"{item.get('items', 'N/A')}",
-                        "Unit Cost": "Various",
-                        "Total Cost": f"${item['total_cost']:,.0f}"
-                    })
-            
-            if items_data:
-                st.table(pd.DataFrame(items_data))
-            else:
-                st.info(f"No {cat_name.lower()} items defined.")
-    
-    # CapEx sensitivity analysis
-    st.subheader("CapEx Sensitivity Analysis")
-    
-    # Create a simple sensitivity analysis
-    sensitivity_options = {
-        "base": {"label": "Base Case", "multiplier": 1.0},
-        "optimistic": {"label": "Optimistic (-10%)", "multiplier": 0.9},
-        "pessimistic": {"label": "Pessimistic (+15%)", "multiplier": 1.15},
-        "high_equipment": {"label": "High Equipment Costs (+20%)", "multiplier": 1.0},
-        "high_civil": {"label": "High Civil Works Costs (+20%)", "multiplier": 1.0}
+    # Define CapEx categories first to avoid undefined variable error
+    capex_categories = {
+        "yard_development": "Yard Development",
+        "equipment": "Equipment",
+        "buildings": "Buildings",
+        "other": "Other Costs"
     }
     
-    # Calculate values for each scenario
-    scenarios = []
+    # Check if we have CapEx data before proceeding
+    if 'capex_estimates' in calculations and isinstance(calculations['capex_estimates'], dict) and 'total_capex' in calculations['capex_estimates']:
+        # Create expandable sections for each category
+        for cat_key, cat_name in capex_categories.items():
+            # Check if this category exists in the data
+            if cat_key in calculations['capex_estimates'] and isinstance(calculations['capex_estimates'][cat_key], dict):
+                with st.expander(f"{cat_name} Breakdown"):
+                    items = calculations['capex_estimates'][cat_key]
+                    
+                    items_data = []
+                    for item_key, item in items.items():
+                        # Create a row with appropriate data based on item structure
+                        if "quantity_sqm" in item:
+                            items_data.append({
+                                "Item": item["description"],
+                                "Quantity": f"{item['quantity_sqm']:,.0f} sqm",
+                                "Unit Cost": f"${item['unit_cost_per_sqm']:.2f}/sqm",
+                                "Total Cost": f"${item['total_cost']:,.0f}"
+                            })
+                        elif "quantity_m" in item:
+                            items_data.append({
+                                "Item": item["description"],
+                                "Quantity": f"{item['quantity_m']:,.0f} m",
+                                "Unit Cost": f"${item['unit_cost_per_m']:.2f}/m",
+                                "Total Cost": f"${item['total_cost']:,.0f}"
+                            })
+                        elif "percentage" in item:
+                            items_data.append({
+                                "Item": item["description"],
+                                "Quantity": f"{item['percentage']}%",
+                                "Unit Cost": "N/A",
+                                "Total Cost": f"${item['total_cost']:,.0f}"
+                            })
+                        else:
+                            items_data.append({
+                                "Item": item["description"],
+                                "Quantity": f"{item.get('items', 'N/A')}",
+                                "Unit Cost": "Various",
+                                "Total Cost": f"${item['total_cost']:,.0f}"
+                            })
+                    
+                    if items_data:
+                        st.table(pd.DataFrame(items_data))
+                    else:
+                        st.info(f"No {cat_name.lower()} items defined.")
+    else:
+        st.info("CapEx breakdown data is not available. Please run the simulation first.")
     
-    for key, scenario in sensitivity_options.items():
-        if key == "base":
-            scenario_total = total_capex
-        elif key == "optimistic":
-            scenario_total = total_capex * scenario["multiplier"]
-        elif key == "pessimistic":
-            scenario_total = total_capex * scenario["multiplier"]
-        elif key == "high_equipment":
-            # Increase equipment costs by 20%
-            equipment_total = sum(item["total_cost"] for item in calculations['capex_estimates']["equipment"].values())
-            other_total = total_capex - equipment_total
-            scenario_total = other_total + (equipment_total * 1.2)
-        elif key == "high_civil":
-            # Increase civil works costs by 20%
-            civil_total = sum(item["total_cost"] for item in calculations['capex_estimates']["yard_development"].values()) + \
-                         sum(item["total_cost"] for item in calculations['capex_estimates']["buildings"].values())
-            other_total = total_capex - civil_total
-            scenario_total = other_total + (civil_total * 1.2)
+    # CapEx sensitivity analysis
+    if 'capex_estimates' in calculations and isinstance(calculations['capex_estimates'], dict) and 'total_capex' in calculations['capex_estimates']:
+        st.subheader("CapEx Sensitivity Analysis")
         
-        scenarios.append({
-            "Scenario": scenario["label"],
-            "Total CapEx": f"${scenario_total:,.0f}",
-            "Variance": f"{((scenario_total / total_capex) - 1) * 100:+.1f}%"
-        })
-    
-    # Display scenarios
-    st.table(pd.DataFrame(scenarios))
-    
-    # Create a bar chart for sensitivity analysis
-    scenario_labels = [s["Scenario"] for s in scenarios]
-    scenario_values = [float(s["Total CapEx"].replace("$", "").replace(",", "")) for s in scenarios]
-    
-    fig = px.bar(
-        x=scenario_labels,
-        y=scenario_values,
-        labels={'x': 'Scenario', 'y': 'Total CapEx ($)'},
-        title='CapEx Sensitivity Analysis',
-        color=scenario_values,
-        color_continuous_scale='Blues'
-    )
-    
-    # Add a line for the base case
-    fig.add_shape(
-        type="line",
-        x0=-0.5,
-        y0=total_capex,
-        x1=len(scenario_labels)-0.5,
-        y1=total_capex,
-        line=dict(color="red", width=2, dash="dot")
-    )
-    
-    # Add value labels
-    fig.update_traces(texttemplate='$%{y:,.0f}', textposition='outside')
-    
-    st.plotly_chart(fig, use_container_width=True)
+        # Get total CapEx
+        total_capex = calculations['capex_estimates']['total_capex']
+        
+        # Create a simple sensitivity analysis
+        sensitivity_options = {
+            "base": {"label": "Base Case", "multiplier": 1.0},
+            "optimistic": {"label": "Optimistic (-10%)", "multiplier": 0.9},
+            "pessimistic": {"label": "Pessimistic (+15%)", "multiplier": 1.15},
+            "high_equipment": {"label": "High Equipment Costs (+20%)", "multiplier": 1.0},
+            "high_civil": {"label": "High Civil Works Costs (+20%)", "multiplier": 1.0}
+        }
+        
+        # Calculate values for each scenario
+        scenarios = []
+        
+        for key, scenario in sensitivity_options.items():
+            if key == "base":
+                scenario_total = total_capex
+            elif key == "optimistic":
+                scenario_total = total_capex * scenario["multiplier"]
+            elif key == "pessimistic":
+                scenario_total = total_capex * scenario["multiplier"]
+            elif key == "high_equipment" and "equipment" in calculations['capex_estimates'] and isinstance(calculations['capex_estimates']["equipment"], dict):
+                # Increase equipment costs by 20%
+                equipment_total = sum(item["total_cost"] for item in calculations['capex_estimates']["equipment"].values())
+                other_total = total_capex - equipment_total
+                scenario_total = other_total + (equipment_total * 1.2)
+            elif key == "high_civil" and "yard_development" in calculations['capex_estimates'] and "buildings" in calculations['capex_estimates']:
+                # Increase civil works costs by 20%
+                yard_total = sum(item["total_cost"] for item in calculations['capex_estimates']["yard_development"].values()) if isinstance(calculations['capex_estimates']["yard_development"], dict) else 0
+                buildings_total = sum(item["total_cost"] for item in calculations['capex_estimates']["buildings"].values()) if isinstance(calculations['capex_estimates']["buildings"], dict) else 0
+                civil_total = yard_total + buildings_total
+                other_total = total_capex - civil_total
+                scenario_total = other_total + (civil_total * 1.2)
+            else:
+                # Fallback for any scenario that couldn't be calculated
+                scenario_total = total_capex
+            
+            scenarios.append({
+                "Scenario": scenario["label"],
+                "Total CapEx": f"${scenario_total:,.0f}",
+                "Variance": f"{((scenario_total / total_capex) - 1) * 100:+.1f}%"
+            })
+        
+        # Display scenarios
+        st.table(pd.DataFrame(scenarios))
+        
+        # Create a bar chart for sensitivity analysis
+        scenario_labels = [s["Scenario"] for s in scenarios]
+        scenario_values = [float(s["Total CapEx"].replace("$", "").replace(",", "")) for s in scenarios]
+        
+        fig = px.bar(
+            x=scenario_labels,
+            y=scenario_values,
+            labels={'x': 'Scenario', 'y': 'Total CapEx ($)'},
+            title='CapEx Sensitivity Analysis',
+            color=scenario_values,
+            color_continuous_scale='Blues'
+        )
+        
+        # Add a line for the base case
+        fig.add_shape(
+            type="line",
+            x0=-0.5,
+            y0=total_capex,
+            x1=len(scenario_labels)-0.5,
+            y1=total_capex,
+            line=dict(color="red", width=2, dash="dot")
+        )
+        
+        # Add value labels
+        fig.update_traces(texttemplate='$%{y:,.0f}', textposition='outside')
+        
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info("CapEx data is not available for sensitivity analysis. Please run the simulation first.")
 
 # Recommendations and next steps
 st.markdown("---")
@@ -626,20 +655,22 @@ if 'yard_requirements' in calculations and isinstance(calculations['yard_require
         """)
 
 # CapEx recommendation
-throughput = calculations['annual_throughput']
-capex_per_unit = total_capex / throughput if throughput > 0 else 0
+if 'capex_estimates' in calculations and isinstance(calculations['capex_estimates'], dict) and 'total_capex' in calculations['capex_estimates']:
+    throughput = calculations.get('annual_throughput', 1)  # Default to 1 to avoid division by zero
+    total_capex = calculations['capex_estimates']['total_capex']
+    capex_per_unit = total_capex / throughput if throughput > 0 else 0
 
-if capex_per_unit > 50:  # Example threshold, would be different for different freight types
-    st.warning(f"""
-    ### High CapEx per Unit
-    
-    The CapEx per annual unit (${capex_per_unit:.2f}) is relatively high, which might impact the project's financial viability.
-    
-    **Options to consider:**
-    - Explore used or refurbished equipment where appropriate
-    - Consider leasing or rental options for peak-demand equipment
-    - Optimize the yard layout to reduce paving costs
-    - Phase capital investments to align with throughput growth
-    """)
+    if capex_per_unit > 50:  # Example threshold, would be different for different freight types
+        st.warning(f"""
+        ### High CapEx per Unit
+        
+        The CapEx per annual unit (${capex_per_unit:.2f}) is relatively high, which might impact the project's financial viability.
+        
+        **Options to consider:**
+        - Explore used or refurbished equipment where appropriate
+        - Consider leasing or rental options for peak-demand equipment
+        - Optimize the yard layout to reduce paving costs
+        - Phase capital investments to align with throughput growth
+        """)
 
 st.markdown("👉 **Next Step**: Proceed to the Export page to download your results in PDF or Excel format.")
