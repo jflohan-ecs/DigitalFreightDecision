@@ -36,10 +36,15 @@ with col1:
     
     # Add nodes with their attributes
     for node in st.session_state.process_flow["nodes"]:
-        G.add_node(node["id"], 
-                  name=node["name"], 
-                  node_type=node["type"],
-                  time=node["time"])
+        node_attrs = {
+            "name": node["name"],
+            "node_type": node["type"]
+        }
+        # Check if time attribute exists
+        if "time" in node:
+            node_attrs["time"] = node["time"]
+        
+        G.add_node(node["id"], **node_attrs)
     
     # Add edges
     for edge in st.session_state.process_flow["edges"]:
@@ -149,14 +154,32 @@ with col2:
 # Display process steps in detail
 st.subheader("Process Steps in Detail")
 
-steps_df = pd.DataFrame([
-    {
+steps_data = []
+for node in st.session_state.process_flow["nodes"]:
+    step_info = {
         "Step": node["name"],
-        "Type": node["type"].capitalize(),
-        "Processing Time": f"{eval(str(node['time'])) if isinstance(node['time'], str) else node['time']:.2f} hours" if node["time"] != 0 else "N/A"
+        "Type": node["type"].capitalize()
     }
-    for node in st.session_state.process_flow["nodes"]
-])
+    
+    # Handle time attribute safely
+    if "time" in node:
+        time_value = node["time"]
+        if time_value == 0:
+            step_info["Processing Time"] = "N/A"
+        elif isinstance(time_value, str):
+            try:
+                evaluated_time = eval(time_value, {"__builtins__": {}}, st.session_state.process_flow["parameters"])
+                step_info["Processing Time"] = f"{evaluated_time:.2f} hours"
+            except:
+                step_info["Processing Time"] = time_value  # Just use the string as-is if evaluation fails
+        else:
+            step_info["Processing Time"] = f"{time_value:.2f} hours"
+    else:
+        step_info["Processing Time"] = "N/A"
+    
+    steps_data.append(step_info)
+
+steps_df = pd.DataFrame(steps_data)
 
 st.table(steps_df)
 
