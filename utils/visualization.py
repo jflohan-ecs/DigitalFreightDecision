@@ -29,10 +29,17 @@ def create_process_flow_diagram(process_flow):
     
     # Add nodes with their attributes
     for node in process_flow["nodes"]:
-        G.add_node(node["id"], 
-                  name=node["name"], 
-                  node_type=node["type"],
-                  time=node["time"])
+        # Create node attributes safely with default values as needed
+        node_attrs = {
+            "name": node.get("name", "Unknown"),
+            "node_type": node.get("type", "process")
+        }
+        
+        # Only add time attribute if it exists
+        if "time" in node:
+            node_attrs["time"] = node["time"]
+            
+        G.add_node(node["id"], **node_attrs)
     
     # Add edges
     for edge in process_flow["edges"]:
@@ -65,7 +72,8 @@ def create_process_flow_diagram(process_flow):
     
     # Save the image to a bytes buffer
     buf = io.BytesIO()
-    plt.title(f"Process Flow for {process_flow['freight_type']}")
+    freight_type = process_flow.get('freight_type', 'Freight Terminal')
+    plt.title(f"Process Flow for {freight_type}")
     plt.tight_layout()
     plt.savefig(buf, format="png", dpi=150, bbox_inches="tight")
     plt.close()
