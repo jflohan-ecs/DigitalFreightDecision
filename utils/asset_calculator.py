@@ -524,12 +524,36 @@ def generate_asset_calculations(freight_data, simulation_results):
     # Extract required data
     freight_type = freight_data["freight_type"]
     peak_storage_units = simulation_results.get("peak_storage_units", 1000)  # Default if not available
-    annual_throughput = simulation_results.get("throughput_per_day", 100) * 365  # Default if not available
+    
+    # Calculate annual throughput from simulation results or use vessel profile data
+    if "annual_throughput" in simulation_results:
+        # Use pre-calculated annual throughput if available
+        annual_throughput = simulation_results["annual_throughput"]
+    else:
+        # Calculate from daily throughput, with fallback to vessel-based calculation
+        daily_throughput = simulation_results.get("throughput_per_day", 0)
+        
+        if daily_throughput > 0:
+            annual_throughput = daily_throughput * 365
+        else:
+            # Calculate from vessel size and frequency as a fallback
+            vessel_size = freight_data["vessel_profile"].get("vessel_size", 1000)
+            visits_per_week = freight_data["vessel_profile"].get("visits_per_week", 1)
+            annual_throughput = vessel_size * visits_per_week * 52
+    
+    # Print debug information
+    print(f"DEBUG - Asset calculator throughput calculation:")
+    print(f"DEBUG - Peak storage units: {peak_storage_units}")
+    print(f"DEBUG - Annual throughput: {annual_throughput}")
     
     # Get process parameters from simulation
     process_params = {}
     if "process_flow" in freight_data:
-        process_params = freight_data["process_flow"].get("parameters", {})
+        if isinstance(freight_data["process_flow"], dict):
+            process_params = freight_data["process_flow"].get("parameters", {})
+            if not process_params and "parameters" not in freight_data["process_flow"]:
+                # The process_flow itself might be the parameters
+                process_params = freight_data["process_flow"]
     
     # Calculate yard requirements
     yard_requirements = calculate_yard_requirements(
