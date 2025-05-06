@@ -1,0 +1,564 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import plotly.graph_objects as go
+import plotly.express as px
+from utils.asset_calculator import generate_asset_calculations
+
+st.set_page_config(
+    page_title="Asset Calculator - DFEDT",
+    page_icon="💰",
+    layout="wide"
+)
+
+st.title("💰 Asset Calculator")
+st.markdown("Generate spatial requirements, equipment needs, and CapEx estimates based on simulation results.")
+
+# Check if necessary data is available
+if 'freight_data' not in st.session_state or not st.session_state.freight_data["freight_type"]:
+    st.warning("Please complete the Input Form first.")
+    st.stop()
+
+if 'simulation_results' not in st.session_state or not st.session_state.simulation_results:
+    st.warning("Please run a simulation first to generate asset calculations.")
+    st.stop()
+
+# Run asset calculations if not already done
+if 'asset_calculations' not in st.session_state or not st.session_state.asset_calculations:
+    with st.spinner("Generating asset calculations..."):
+        # Merge freight data with process flow
+        freight_data_for_calc = st.session_state.freight_data.copy()
+        freight_data_for_calc["process_flow"] = st.session_state.process_flow
+        
+        # Generate calculations
+        st.session_state.asset_calculations = generate_asset_calculations(
+            freight_data_for_calc,
+            st.session_state.simulation_results
+        )
+        
+        st.success("Asset calculations completed successfully!")
+
+# Display asset calculations
+calculations = st.session_state.asset_calculations
+
+# Overview KPIs
+st.subheader("Asset Requirements Overview")
+
+kpi1, kpi2, kpi3 = st.columns(3)
+
+with kpi1:
+    st.metric(
+        label="Total Area Required (sqm)",
+        value=f"{calculations['yard_requirements']['total_space_required_with_margin_sqm']:,.0f}"
+    )
+    
+with kpi2:
+    st.metric(
+        label="Total CapEx Estimate",
+        value=f"${calculations['capex_estimates']['total_capex']:,.0f}"
+    )
+    
+with kpi3:
+    st.metric(
+        label="Equipment Count",
+        value=f"{calculations['equipment_requirements']['total_equipment_count']}"
+    )
+
+# Detailed sections with tabs
+tab1, tab2, tab3 = st.tabs(["Yard Requirements", "Equipment Requirements", "CapEx Breakdown"])
+
+with tab1:
+    st.subheader("Yard Space Requirements")
+    
+    # Create detailed yard requirement table
+    yard_df = pd.DataFrame({
+        "Area Type": [
+            "Effective Storage Area",
+            "Circulation Area",
+            "Operational Area",
+            "Total (without margin)",
+            "Total (with margin)"
+        ],
+        "Area (sqm)": [
+            f"{calculations['yard_requirements']['effective_storage_area_sqm']:,.0f}",
+            f"{calculations['yard_requirements']['circulation_area_sqm']:,.0f}",
+            f"{calculations['yard_requirements']['operational_area_sqm']:,.0f}",
+            f"{calculations['yard_requirements']['total_space_required_sqm']:,.0f}",
+            f"{calculations['yard_requirements']['total_space_required_with_margin_sqm']:,.0f}"
+        ],
+        "Percentage": [
+            f"{calculations['yard_requirements']['effective_storage_area_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%",
+            f"{calculations['yard_requirements']['circulation_area_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%",
+            f"{calculations['yard_requirements']['operational_area_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%",
+            "100%",
+            f"{calculations['yard_requirements']['total_space_required_with_margin_sqm'] / calculations['yard_requirements']['total_space_required_sqm'] * 100:.1f}%"
+        ]
+    })
+    
+    st.table(yard_df)
+    
+    # Create pie chart for yard breakdown
+    area_labels = ["Storage", "Circulation", "Operational"]
+    area_values = [
+        calculations['yard_requirements']['effective_storage_area_sqm'],
+        calculations['yard_requirements']['circulation_area_sqm'],
+        calculations['yard_requirements']['operational_area_sqm']
+    ]
+    
+    fig = go.Figure(data=[go.Pie(
+        labels=area_labels,
+        values=area_values,
+        hole=.4,
+        marker_colors=['#2E86C1', '#3498DB', '#85C1E9']
+    )])
+    
+    fig.update_layout(
+        title_text="Yard Area Breakdown",
+        annotations=[dict(text=f"{sum(area_values):,.0f} sqm", x=0.5, y=0.5, font_size=15, showarrow=False)]
+    )
+    
+    st.plotly_chart(fig, use_container_width=True)
+    
+    # Compare with available land
+    available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
+    required_land = calculations['yard_requirements']['total_space_required_with_margin_sqm']
+    
+    st.subheader("Land Availability Analysis")
+    
+    land_col1, land_col2 = st.columns(2)
+    
+    with land_col1:
+        # Create a gauge chart for land usage
+        land_usage_pct = min(100, required_land / available_land * 100) if available_land > 0 else 100
+        
+        fig = go.Figure(go.Indicator(
+            mode = "gauge+number",
+            value = land_usage_pct,
+            title = {'text': "Land Usage (%)"},
+            gauge = {
+                'axis': {'range': [None, 100]},
+                'bar': {'color': "darkblue"},
+                'steps': [
+                    {'range': [0, 60], 'color': "lightgreen"},
+                    {'range': [60, 80], 'color': "yellow"},
+                    {'range': [80, 100], 'color': "lightcoral"}
+                ],
+                'threshold': {
+                    'line': {'color': "red", 'width': 4},
+                    'thickness': 0.75,
+                    'value': 100
+                }
+            }
+        ))
+        
+        st.plotly_chart(fig, use_container_width=True)
+    
+    with land_col2:
+        st.markdown("### Land Requirements vs. Availability")
+        
+        land_comparison = pd.DataFrame({
+            "Item": ["Available Land", "Required Land", "Surplus/Deficit"],
+            "Area (sqm)": [
+                f"{available_land:,.0f}",
+                f"{required_land:,.0f}",
+                f"{available_land - required_land:,.0f}"
+            ]
+        })
+        
+        st.table(land_comparison)
+        
+        if required_land > available_land:
+            st.warning(f"⚠️ Land shortage: You need {required_land - available_land:,.0f} sqm more land than available.")
+        else:
+            st.success(f"✅ Sufficient land: You have a surplus of {available_land - required_land:,.0f} sqm.")
+    
+    # Specific yard details based on freight type
+    st.subheader(f"Detailed {st.session_state.freight_data['freight_type']} Yard Specifications")
+    
+    # Format details based on freight type
+    freight_type = st.session_state.freight_data['freight_type']
+    details = calculations['yard_requirements']['details']
+    
+    if freight_type == "Container":
+        st.markdown(f"""
+        - **TEU Capacity**: {details.get('teu_capacity', 0):,} TEU
+        - **Ground Slots**: {details.get('ground_slots', 0):,}
+        - **Stacking Height**: {details.get('stacking_height', 0)} high
+        - **Storage Density**: {details.get('teu_per_sqm', 0):.2f} TEU per sqm
+        """)
+    elif freight_type == "Bulk":
+        st.markdown(f"""
+        - **Storage Capacity**: {details.get('tonnage_capacity', 0):,} tonnes
+        - **Stockpile Height**: {details.get('stockpile_height_m', 0)} meters
+        - **Storage Density**: {details.get('tonnes_per_sqm', 0):.2f} tonnes per sqm
+        """)
+    else:
+        st.markdown(f"""
+        - **Unit Capacity**: {details.get('unit_capacity', 0):,} units
+        - **Space per Unit**: {details.get('space_per_unit_sqm', 0):.2f} sqm per unit
+        """)
+
+with tab2:
+    st.subheader("Equipment Requirements")
+    
+    # Create equipment tables
+    equipment_cats = ["handling_equipment", "inspection_equipment", "terminal_infrastructure"]
+    
+    for i, category in enumerate(equipment_cats):
+        if calculations['equipment_requirements'][category]:
+            st.markdown(f"#### {category.replace('_', ' ').title()}")
+            
+            # Create DataFrame for equipment
+            equip_data = []
+            for item in calculations['equipment_requirements'][category]:
+                equip_data.append({
+                    "Equipment Type": item["equipment_type"],
+                    "Quantity": item["quantity"],
+                    "Unit Cost": f"${item['unit_cost']:,}",
+                    "Total Cost": f"${item['total_cost']:,}"
+                })
+            
+            equip_df = pd.DataFrame(equip_data)
+            st.table(equip_df)
+    
+    # Equipment cost breakdown chart
+    st.subheader("Equipment Cost Breakdown")
+    
+    equipment_labels = []
+    equipment_costs = []
+    
+    for category in equipment_cats:
+        for item in calculations['equipment_requirements'][category]:
+            equipment_labels.append(item["equipment_type"])
+            equipment_costs.append(item["total_cost"])
+    
+    # Create horizontal bar chart
+    fig = px.bar(
+        x=equipment_costs,
+        y=equipment_labels,
+        orientation='h',
+        labels={'x': 'Cost ($)', 'y': 'Equipment Type'},
+        title='Equipment Cost Breakdown',
+        color=equipment_costs,
+        color_continuous_scale='Blues'
+    )
+    
+    fig.update_layout(yaxis={'categoryorder': 'total ascending'})
+    st.plotly_chart(fig, use_container_width=True)
+    
+    # Equipment recommendations
+    st.subheader("Equipment Recommendations")
+    
+    # Format total equipment cost
+    total_equipment_cost = calculations['equipment_requirements']['total_equipment_cost']
+    annual_throughput = calculations['annual_throughput']
+    
+    st.markdown(f"""
+    - **Total Equipment Cost**: ${total_equipment_cost:,.0f}
+    - **Equipment Cost per Annual Unit**: ${total_equipment_cost / annual_throughput:.2f} per unit/TEU/tonne
+    """)
+    
+    # Specific recommendations based on freight type
+    if freight_type == "Container":
+        st.markdown("""
+        ### Container Terminal Equipment Recommendations:
+        
+        - **RTG vs. RMG**: Consider Rail Mounted Gantry cranes for higher stacking density if land is constrained
+        - **Automation**: For annual throughput > 500,000 TEU, semi-automated handling can be cost-effective
+        - **OCR Systems**: Consider Optical Character Recognition systems for gate operations to reduce processing time
+        """)
+    elif freight_type == "Automotive":
+        st.markdown("""
+        ### Automotive Terminal Equipment Recommendations:
+        
+        - **PDI Facilities**: Add Pre-Delivery Inspection facilities for higher value-added services
+        - **Covered Storage**: Consider partial covered storage for premium vehicles
+        - **Automated Key Management**: Implement electronic key management systems for larger operations
+        """)
+    elif freight_type == "Bulk":
+        st.markdown("""
+        ### Bulk Terminal Equipment Recommendations:
+        
+        - **Weather Protection**: Consider covered storage or dust suppression systems for sensitive materials
+        - **Continuous Unloaders**: For higher throughput, continuous ship unloaders are more efficient than grab cranes
+        - **Stackers/Reclaimers**: Automated stacker/reclaimers improve efficiency for large stockpiles
+        """)
+    else:
+        st.markdown("""
+        ### Equipment Upgrade Recommendations:
+        
+        - **Preventive Maintenance**: Implement a scheduled maintenance program to maximize equipment availability
+        - **Fleet Management**: Consider equipment tracking systems for larger fleets
+        - **Energy Efficiency**: Evaluate electric or hybrid equipment to reduce operational costs
+        """)
+
+with tab3:
+    st.subheader("Capital Expenditure (CapEx) Breakdown")
+    
+    # Display total CapEx with breakdown
+    total_capex = calculations['capex_estimates']['total_capex']
+    
+    # Create CapEx summary table
+    capex_categories = {
+        "yard_development": "Yard Development",
+        "equipment": "Equipment",
+        "buildings": "Buildings",
+        "other": "Other Costs"
+    }
+    
+    capex_summary = []
+    
+    for cat_key, cat_name in capex_categories.items():
+        category_total = sum(item["total_cost"] for item in calculations['capex_estimates'][cat_key].values())
+        percentage = category_total / total_capex * 100 if total_capex > 0 else 0
+        
+        capex_summary.append({
+            "Category": cat_name,
+            "Cost": f"${category_total:,.0f}",
+            "Percentage": f"{percentage:.1f}%"
+        })
+    
+    # Add total row
+    capex_summary.append({
+        "Category": "Total CapEx",
+        "Cost": f"${total_capex:,.0f}",
+        "Percentage": "100%"
+    })
+    
+    capex_df = pd.DataFrame(capex_summary)
+    st.table(capex_df)
+    
+    # Create CapEx breakdown charts
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        # Pie chart of CapEx breakdown
+        capex_labels = list(capex_categories.values())
+        capex_values = [sum(item["total_cost"] for item in calculations['capex_estimates'][cat_key].values()) 
+                       for cat_key in capex_categories.keys()]
+        
+        fig = go.Figure(data=[go.Pie(
+            labels=capex_labels,
+            values=capex_values,
+            hole=.4,
+            marker_colors=['#3498DB', '#2ECC71', '#F1C40F', '#E74C3C']
+        )])
+        
+        fig.update_layout(
+            title_text="CapEx Breakdown by Category",
+            annotations=[dict(text=f"${total_capex:,.0f}", x=0.5, y=0.5, font_size=15, showarrow=False)]
+        )
+        
+        st.plotly_chart(fig, use_container_width=True)
+    
+    with col2:
+        # CapEx per sqm and per annual unit
+        yard_area = calculations['yard_requirements']['total_space_required_with_margin_sqm']
+        annual_throughput = calculations['annual_throughput']
+        
+        st.markdown("### CapEx Metrics")
+        
+        metrics_df = pd.DataFrame({
+            "Metric": [
+                "CapEx per Square Meter",
+                "CapEx per Annual Unit",
+                "Equipment as % of Total",
+                "Civil Works as % of Total"
+            ],
+            "Value": [
+                f"${total_capex / yard_area:.2f} per sqm",
+                f"${total_capex / annual_throughput:.2f} per unit",
+                f"{calculations['capex_estimates']['metrics']['equipment_percentage']:.1f}%",
+                f"{calculations['capex_estimates']['metrics']['civil_works_percentage']:.1f}%"
+            ]
+        })
+        
+        st.table(metrics_df)
+        
+        # Industry benchmark comparison
+        if freight_type == "Container":
+            benchmark = 250  # $/sqm
+        elif freight_type == "Bulk":
+            benchmark = 180  # $/sqm
+        elif freight_type == "Automotive":
+            benchmark = 120  # $/sqm
+        else:
+            benchmark = 150  # $/sqm
+        
+        actual = total_capex / yard_area
+        benchmark_ratio = actual / benchmark if benchmark > 0 else 1
+        
+        fig = go.Figure()
+        
+        fig.add_trace(go.Bar(
+            x=["Benchmark", "Current Project"],
+            y=[benchmark, actual],
+            text=[f"${benchmark:.0f}/sqm", f"${actual:.0f}/sqm"],
+            textposition='auto',
+            marker_color=['lightgray', 'blue' if benchmark_ratio <= 1.1 else 'orange' if benchmark_ratio <= 1.3 else 'red']
+        ))
+        
+        fig.update_layout(
+            title="CapEx per sqm vs. Industry Benchmark",
+            yaxis_title="$/sqm",
+            yaxis_range=[0, max(benchmark, actual) * 1.2]
+        )
+        
+        st.plotly_chart(fig, use_container_width=True)
+    
+    # Detailed CapEx breakdown
+    st.subheader("Detailed CapEx Breakdown")
+    
+    # Create expandable sections for each category
+    for cat_key, cat_name in capex_categories.items():
+        with st.expander(f"{cat_name} Breakdown"):
+            items = calculations['capex_estimates'][cat_key]
+            
+            items_data = []
+            for item_key, item in items.items():
+                # Create a row with appropriate data based on item structure
+                if "quantity_sqm" in item:
+                    items_data.append({
+                        "Item": item["description"],
+                        "Quantity": f"{item['quantity_sqm']:,.0f} sqm",
+                        "Unit Cost": f"${item['unit_cost_per_sqm']:.2f}/sqm",
+                        "Total Cost": f"${item['total_cost']:,.0f}"
+                    })
+                elif "quantity_m" in item:
+                    items_data.append({
+                        "Item": item["description"],
+                        "Quantity": f"{item['quantity_m']:,.0f} m",
+                        "Unit Cost": f"${item['unit_cost_per_m']:.2f}/m",
+                        "Total Cost": f"${item['total_cost']:,.0f}"
+                    })
+                elif "percentage" in item:
+                    items_data.append({
+                        "Item": item["description"],
+                        "Quantity": f"{item['percentage']}%",
+                        "Unit Cost": "N/A",
+                        "Total Cost": f"${item['total_cost']:,.0f}"
+                    })
+                else:
+                    items_data.append({
+                        "Item": item["description"],
+                        "Quantity": f"{item.get('items', 'N/A')}",
+                        "Unit Cost": "Various",
+                        "Total Cost": f"${item['total_cost']:,.0f}"
+                    })
+            
+            if items_data:
+                st.table(pd.DataFrame(items_data))
+            else:
+                st.info(f"No {cat_name.lower()} items defined.")
+    
+    # CapEx sensitivity analysis
+    st.subheader("CapEx Sensitivity Analysis")
+    
+    # Create a simple sensitivity analysis
+    sensitivity_options = {
+        "base": {"label": "Base Case", "multiplier": 1.0},
+        "optimistic": {"label": "Optimistic (-10%)", "multiplier": 0.9},
+        "pessimistic": {"label": "Pessimistic (+15%)", "multiplier": 1.15},
+        "high_equipment": {"label": "High Equipment Costs (+20%)", "multiplier": 1.0},
+        "high_civil": {"label": "High Civil Works Costs (+20%)", "multiplier": 1.0}
+    }
+    
+    # Calculate values for each scenario
+    scenarios = []
+    
+    for key, scenario in sensitivity_options.items():
+        if key == "base":
+            scenario_total = total_capex
+        elif key == "optimistic":
+            scenario_total = total_capex * scenario["multiplier"]
+        elif key == "pessimistic":
+            scenario_total = total_capex * scenario["multiplier"]
+        elif key == "high_equipment":
+            # Increase equipment costs by 20%
+            equipment_total = sum(item["total_cost"] for item in calculations['capex_estimates']["equipment"].values())
+            other_total = total_capex - equipment_total
+            scenario_total = other_total + (equipment_total * 1.2)
+        elif key == "high_civil":
+            # Increase civil works costs by 20%
+            civil_total = sum(item["total_cost"] for item in calculations['capex_estimates']["yard_development"].values()) + \
+                         sum(item["total_cost"] for item in calculations['capex_estimates']["buildings"].values())
+            other_total = total_capex - civil_total
+            scenario_total = other_total + (civil_total * 1.2)
+        
+        scenarios.append({
+            "Scenario": scenario["label"],
+            "Total CapEx": f"${scenario_total:,.0f}",
+            "Variance": f"{((scenario_total / total_capex) - 1) * 100:+.1f}%"
+        })
+    
+    # Display scenarios
+    st.table(pd.DataFrame(scenarios))
+    
+    # Create a bar chart for sensitivity analysis
+    scenario_labels = [s["Scenario"] for s in scenarios]
+    scenario_values = [float(s["Total CapEx"].replace("$", "").replace(",", "")) for s in scenarios]
+    
+    fig = px.bar(
+        x=scenario_labels,
+        y=scenario_values,
+        labels={'x': 'Scenario', 'y': 'Total CapEx ($)'},
+        title='CapEx Sensitivity Analysis',
+        color=scenario_values,
+        color_continuous_scale='Blues'
+    )
+    
+    # Add a line for the base case
+    fig.add_shape(
+        type="line",
+        x0=-0.5,
+        y0=total_capex,
+        x1=len(scenario_labels)-0.5,
+        y1=total_capex,
+        line=dict(color="red", width=2, dash="dot")
+    )
+    
+    # Add value labels
+    fig.update_traces(texttemplate='$%{y:,.0f}', textposition='outside')
+    
+    st.plotly_chart(fig, use_container_width=True)
+
+# Recommendations and next steps
+st.markdown("---")
+st.subheader("Recommendations")
+
+# Land availability recommendation
+available_land = st.session_state.freight_data["site_constraints"]["land_available_sqm"]
+required_land = calculations['yard_requirements']['total_space_required_with_margin_sqm']
+
+if required_land > available_land:
+    st.warning(f"""
+    ### Land Constraint Issue
+    
+    The required terminal area ({required_land:,.0f} sqm) exceeds available land ({available_land:,.0f} sqm).
+    
+    **Options to consider:**
+    - Reduce dwell time from {st.session_state.freight_data["operational_assumptions"]["dwell_time_days"]} days to optimize storage
+    - Explore higher density storage solutions (e.g., higher stacking, narrower aisles)
+    - Consider phased development if throughput will ramp up over time
+    - Seek additional adjacent land if possible
+    """)
+
+# CapEx recommendation
+throughput = calculations['annual_throughput']
+capex_per_unit = total_capex / throughput if throughput > 0 else 0
+
+if capex_per_unit > 50:  # Example threshold, would be different for different freight types
+    st.warning(f"""
+    ### High CapEx per Unit
+    
+    The CapEx per annual unit (${capex_per_unit:.2f}) is relatively high, which might impact the project's financial viability.
+    
+    **Options to consider:**
+    - Explore used or refurbished equipment where appropriate
+    - Consider leasing or rental options for peak-demand equipment
+    - Optimize the yard layout to reduce paving costs
+    - Phase capital investments to align with throughput growth
+    """)
+
+st.markdown("👉 **Next Step**: Proceed to the Export page to download your results in PDF or Excel format.")
